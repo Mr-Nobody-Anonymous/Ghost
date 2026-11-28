@@ -126,6 +126,43 @@ class RuleTests(unittest.TestCase):
         out.unlink()
         man.unlink()
 
+    def test_deploy_bundle_carries_the_search_window_a_bin_needs(self):
+        """A correlation that bins 10m needs a 10m+ lookback, and never said so.
+
+        The query is `bin _time span=10m | stats count ... >= 20`. Splunk runs
+        it over the saved search's window (5 minutes by default) and bins that
+        into one bucket, so at most five minutes of events can ever land in a
+        ten-minute bin: the threshold is unreachable for any volume. The rule
+        declares `correlation.timespan`; the deployment now carries it.
+        """
+        out = ROOT / "dist" / "window-test.spl"
+        man = ROOT / "dist" / "window-test.json"
+        out.parent.mkdir(exist_ok=True)
+        r = subprocess.run(
+            [sys.executable, str(ROOT / "deploy" / "build_bundle.py"),
+             "--backend", "splunk", "--out", str(out), "--manifest", str(man)],
+            capture_output=True, text=True)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        rows = json.loads(man.read_text())["deployable"]
+        for row in rows:
+            self.assertIn("earliest", row, f"{row['path']} states no search window")
+            self.assertIn("latest", row, f"{row['path']} states no search window")
+            if not row.get("correlation"):
+                continue
+            span = row.get("window_required")
+            self.assertTrue(span, f"{row['path']} is a correlation with no timespan")
+            lookback = int(re.sub(r"[^0-9]", "", row["earliest"].lstrip("-")) or 0)
+            declared = re.match(r"^(\d+)\s*([smhd])$", span)
+            self.assertIsNotNone(declared, f"{row['path']}: bad timespan {span!r}")
+            seconds = int(declared.group(1)) * {
+                "s": 1, "m": 60, "h": 3600, "d": 86400}[declared.group(2)]
+            self.assertGreaterEqual(
+                lookback, seconds,
+                f"{row['path']}: bins {span} but looks back only "
+                f"{row['earliest']}, so a bin can never fill")
+        out.unlink()
+        man.unlink()
+
     def test_deploy_bundle_refuses_stale_conversion(self):
         """A bundle built from results that predate a rule edit ships an unproven query.
 

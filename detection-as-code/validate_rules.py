@@ -35,6 +35,18 @@ TACTIC_RE = re.compile(r"^attack\.(?!t\d)[a-z][a-z0-9-]+$")
 TECHNIQUE_RE = re.compile(r"^attack\.t\d{4}(\.\d{3})?$")
 UUID_RE = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$")
 
+# Sigma modifiers this repository's evaluator can actually answer. Kept next to
+# the validator rather than imported so the validator stays offline and
+# single-file; tests/test_evaluator_semantics.py asserts the two lists agree, so
+# they cannot drift apart.
+KNOWN_MODIFIERS = {
+    "contains", "startswith", "endswith", "all", "re", "windash", "base64",
+    "exists", "fieldref", "cased", "lt", "lte", "gt", "gte", "utf16", "wide",
+}
+# Modifiers that only make sense alongside another one, or that modify how the
+# comparison happens rather than what is compared.
+COMPARISON_MODIFIERS = {"contains", "startswith", "endswith", "re"}
+
 
 class DuplicateKeyError(Exception):
     pass
@@ -101,6 +113,42 @@ def _duration_seconds(value):
     if not m:
         return None
     return int(m.group(1)) * {"s": 1, "m": 60, "h": 3600, "d": 86400}[m.group(2)]
+
+
+def _iter_selections(doc):
+    """(name, body) for every selection-shaped block in a detection."""
+    for name, body in (doc.get("detection") or {}).items():
+        if name == "condition" or not isinstance(body, dict):
+            continue
+        yield name, body
+
+
+def check_modifiers(doc):
+    """Every field modifier must be one the evaluator implements.
+
+    An unimplemented modifier is not a warning. `{"TargetObject|cidr": ...}`
+    loads, converts, and then matches nothing forever, because the evaluator
+    compares the string and answers False - indistinguishable from a quiet
+    rule. The failure belongs here, at load time, with the field named.
+    """
+    errors = []
+    for name, body in _iter_selections(doc):
+        for key in body:
+            parts = str(key).split("|")
+            field, mods = parts[0], [m.lower() for m in parts[1:]]
+            unknown = [m for m in mods if m not in KNOWN_MODIFIERS]
+            if unknown:
+                errors.append(
+                    f"{name}.{field}: modifier(s) {unknown} are not implemented "
+                    f"by detection-as-code/evaluate.py - the rule would load and "
+                    f"then match nothing")
+                continue
+            primary = [m for m in mods if m in COMPARISON_MODIFIERS]
+            if len(primary) > 1:
+                errors.append(
+                    f"{name}.{field}: {' and '.join(primary)} on one key has no "
+                    f"meaning; Sigma allows a single comparison modifier")
+    return errors
 
 
 def check(path, pinned, allowed_tactics, version):
@@ -246,6 +294,7 @@ def check(path, pinned, allowed_tactics, version):
         errors.append("falsepositives must be a list")
     if not isinstance(doc.get("dedup_key"), str) or not doc["dedup_key"]:
         errors.append("dedup_key must be a non-empty string")
+    errors.extend(check_modifiers(doc))
     return errors
 
 

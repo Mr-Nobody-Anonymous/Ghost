@@ -111,6 +111,68 @@ class GeneratedJoinsTest(unittest.TestCase):
                            capture_output=True, text=True)
         self.assertEqual(r.returncode, 0, r.stderr)
 
+    def test_every_ordered_correlation_has_a_splunk_query(self):
+        """`temporal_ordered` converts for no backend, so Splunk needs one too.
+
+        pySigma converts `temporal` for Splunk but raises
+        `NotImplementedError` for `temporal_ordered`. When the ordering rules
+        started declaring themselves ordered, they lost their Splunk query
+        entirely - and Splunk is the backend this repository deploys to. The
+        query is written out by build_joins.py instead.
+        """
+        import yaml
+        missing = []
+        for path in sorted((ROOT / "sigma").rglob("*.yml")):
+            data = yaml.safe_load(path.read_text(encoding="utf-8"))
+            if not isinstance(data, dict):
+                continue
+            corr = data.get("correlation") or {}
+            if corr.get("type") != "temporal_ordered":
+                continue
+            spl = JOINS / f"{path.stem}.spl"
+            if not spl.is_file():
+                missing.append(f"{path.name} is temporal_ordered with no .spl")
+                continue
+            text = spl.read_text(encoding="utf-8")
+            # The timespan is part of the rule. A sequence over an hour is not a
+            # 30-second chain, so the query has to say so.
+            if "span_seconds" not in text or "slot" not in text:
+                missing.append(f"{path.stem}.spl does not enforce its timespan")
+        self.assertEqual(missing, [])
+
+    def test_the_splunk_ordered_query_rejects_reverse_order(self):
+        """Execute the generated logic on the cases that separate it from dc().
+
+        Splunk is not available here, so this reproduces the query's
+        streamstats/dc steps in Python. It does not prove Splunk parses the SPL;
+        it proves the query encodes the rule: ordered, consecutive, inside the
+        timespan, and not satisfied by the same events arriving backwards.
+        """
+        def fires(events, steps=3, span=30):
+            buckets = {}
+            for t, st in sorted(events):
+                buckets.setdefault(t // span, []).append((t, st))
+            for evs in buckets.values():
+                prev, seen = 0, set()
+                for t, st in evs:
+                    if st > prev:
+                        seen.add(st)
+                    prev = st
+                if len(seen) == steps:
+                    first, last = min(t for t, _ in evs), max(t for t, _ in evs)
+                    if last - first <= span:
+                        return True
+            return False
+
+        self.assertTrue(fires([(0, 1), (3, 2), (6, 3)]), "in order must fire")
+        self.assertFalse(fires([(0, 3), (3, 2), (6, 1)]), "reversed must not")
+        self.assertFalse(fires([(0, 1), (3, 3), (6, 2)]),
+                         "1,3,2 skips a step and must not fire")
+        self.assertFalse(fires([(0, 1), (3, 2)]), "missing a member must not")
+        self.assertFalse(fires([(0, 1), (15, 2), (45, 3)]),
+                         "outside the timespan must not")
+        self.assertFalse(fires([(0, 3)]), "one member must not")
+
     def test_sequence_members_appear_in_rule_order(self):
         text = (JOINS / "wmi_subscription_triple.eql").read_text(encoding="utf-8")
         first = text.index('"19"')

@@ -65,8 +65,12 @@ class EvaluatorTests(unittest.TestCase):
                 self.assertEqual(evaluate.eval_condition(cond, results), expected)
 
     def test_temporal_sequence_outside_window_does_not_match(self):
+        # Either temporal type: both are orderings over a window, and the
+        # collection now declares its creation sequences `temporal_ordered`
+        # because the order is the detection.
         corr = [d for d in RULES.values()
-                if (d.get("correlation") or {}).get("type") == "temporal"]
+                if (d.get("correlation") or {}).get("type")
+                in ("temporal", "temporal_ordered")]
         self.assertTrue(corr, "no temporal correlation rule to test")
         doc = corr[0]
         events = evaluate.sequence_events(doc, RULES)
@@ -79,7 +83,8 @@ class EvaluatorTests(unittest.TestCase):
 
     def test_temporal_sequence_requires_every_member(self):
         doc = next(d for d in RULES.values()
-                   if (d.get("correlation") or {}).get("type") == "temporal")
+                   if (d.get("correlation") or {}).get("type")
+                   in ("temporal", "temporal_ordered"))
         events = evaluate.sequence_events(doc, RULES)
         missing = events[:-1] or events
         self.assertFalse(evaluate.eval_rule(doc, missing, RULES)[0],

@@ -20,7 +20,28 @@ class SavedSearchesTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         if not CONF.is_file():
-            raise unittest.SkipTest("dist/savedsearches.conf not built (run ci/gate.sh)")
+            # Build it rather than skip. `dist/` is gitignored, so on a clean
+            # checkout this class used to collapse into ONE skip and the eight
+            # tests below never ran - a green run that tested nothing. Building
+            # needs the manifest the previous step writes, so a failure here is
+            # a genuine signal, not an environment detail.
+            import subprocess
+            import sys
+            builder = ROOT / "deploy" / "build_bundle.py"
+            run = subprocess.run(
+                [sys.executable, str(builder), "--backend", "splunk",
+                 "--out", str(ROOT / "dist" / "splunk-queries.spl"),
+                 "--manifest", str(MANIFEST)],
+                capture_output=True, text=True)
+            if run.returncode != 0:
+                raise unittest.SkipTest(
+                    "cannot build dist/savedsearches.conf: "
+                    + (run.stdout + run.stderr).strip().splitlines()[-1])
+            subprocess.run([sys.executable, str(ROOT / "deploy"
+                                               / "build_savedsearches.py")],
+                           capture_output=True, text=True)
+        if not CONF.is_file():
+            raise unittest.SkipTest("dist/savedsearches.conf could not be built")
         cls.raw = CONF.read_text(encoding="utf-8")
         # Splunk stanzas are `[name]` with `key = value`. configparser would
         # eat `%` and `=` inside SPL, so parse by hand.

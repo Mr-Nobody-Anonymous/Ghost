@@ -6,7 +6,7 @@ Per technique, ten checks. A behavior is **covered** only at ten.
 |---|---|---|---|
 | 1 | Telemetry present | `telemetry/data-sources.md` names source, event, and field; `pipeline/field_contract.py` passes | **passing** for documented fields; 7 behaviors have no source at all |
 | 2 | Rule exists | `attack/matrix.md` lists a rule with a pinned `attack.tXXXX` tag | **passing** - 39 rules, 18 techniques, pin generated from the ATT&CK 20.1 bundle (706 techniques, 15 tactics) |
-| 3 | Rule compiles to the *deployed* backend | `ci/convert_check.py` compares each rule's declared support to real pySigma output | **passing but partial** - splunk 38/39, elastic 32/39, kusto 32/39 |
+| 3 | Rule compiles to the *deployed* backend | `ci/convert_check.py` compares each rule's declared support to real pySigma output | **passing but partial** - splunk 36/39, elastic 32/39, kusto 32/39 |
 | 4 | Telemetry proven to emit | clean baseline capture contains the required event ID and fields | **missing** - no golden capture exists |
 | 5 | TP fixture captured blind | `fixtures/per_rule/<id>.json` status `captured`, written without reading the rule | **missing** - all 39 are `designed` |
 | 6 | TP evaluated against a real event | `detection-as-code/evaluate.py` matches and asserts field values | **passing on generated events only** |

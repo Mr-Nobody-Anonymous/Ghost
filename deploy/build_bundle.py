@@ -16,6 +16,7 @@ Usage:
 import argparse
 import json
 import pathlib
+import re
 import sys
 
 try:
@@ -63,6 +64,48 @@ DEDUP_FIELD = {
     "process": "process_name", "target": "target_filename",
     "directory": "file_path", "mutex": "process_name",
 }
+
+
+def _search_window(doc):
+    """The earliest/latest a scheduled search needs to see enough events.
+
+    A threshold query is `bin _time span=10m | stats count ... >= 20`. Splunk
+    runs it over whatever window the saved search specifies (5 minutes by
+    default), bins that into one 10-minute bucket, and finds at most the number
+    of events that arrived in five minutes - so a rule needing 20 can never
+    reach 20 no matter how loud the beacon is. The rule knows its window
+    (`correlation.timespan`); the deployment never carried it.
+
+    Returns a dict to merge into the manifest entry, or {} for a rule that does
+    not need a widened window.
+    """
+    corr = doc.get("correlation")
+    if not isinstance(corr, dict):
+        return {"earliest": "-5m", "latest": "now",
+                "window_note": "single-event rule: the default search window is enough"}
+    span = corr.get("timespan")
+    if not span:
+        return {}
+    secs = _parse_span(span)
+    # Twice the span, so a search that starts mid-bucket still sees a full one.
+    lookback = max(secs * 2, 60)
+    return {
+        "earliest": f"-{lookback}s",
+        "latest": "now",
+        "window_required": span,
+        "window_note": (
+            f"correlation bins {span}; the search must look back at least "
+            f"{lookback}s or a bin can never fill"),
+    }
+
+
+def _parse_span(text):
+    """`10m` -> 600. Mirrors evaluate._parse_span for the deployment side."""
+    match = re.match(r"^(\d+)\s*(s|m|h|d)?$", str(text).strip().lower())
+    if not match:
+        return 0
+    return int(match.group(1)) * {
+        "s": 1, "m": 60, "h": 3600, "d": 86400}.get(match.group(2) or "s", 1)
 
 
 def _dedup_note(doc, backend):
@@ -146,6 +189,7 @@ def main():
                 "dedup_window": doc.get("dedup_window"),
                 "min_eval_interval": doc.get("min_eval_interval"),
                 "dedup_note": _dedup_note(doc, args.backend),
+                **_search_window(doc),
             })
         else:
             excluded.append({

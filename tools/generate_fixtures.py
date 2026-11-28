@@ -237,6 +237,39 @@ def campaign_events(doc, rules):
     return events
 
 
+def spread_negative(doc, events):
+    """Enough matches for the threshold, spaced wider than the timespan.
+
+    Returns [] unless the rule is a count-over-a-window. The events are the
+    fixture's own positive events re-timed to sit `timespan + 1` apart, so they
+    still match the member rule - the only thing wrong with them is that they
+    are not close enough together, which is exactly what a window means.
+    """
+    corr = doc.get("correlation")
+    if not isinstance(corr, dict) or corr.get("type") != "event_count":
+        return []
+    condition = corr.get("condition") or {}
+    needed = condition.get("gte")
+    if not isinstance(needed, int) or needed < 2:
+        return []
+    window = evaluate._parse_span(corr.get("timespan"))
+    if not window:
+        return []
+    # `needed` events is enough to satisfy `gte: needed` on its own.
+    base = [e for e in events if e.get("_ts") is not None]
+    if not base:
+        return []
+    step = window + 1
+    out = []
+    for index in range(needed):
+        event = dict(base[index % len(base)])
+        # Every event keeps its group-by values, so they are one group - the
+        # group is what a threshold is counted within.
+        event["_ts"] = index * step
+        out.append(event)
+    return out
+
+
 def build(rid, doc, rules):
     det = doc.get("detection", {}) or {}
     if "campaign" in doc:
@@ -287,6 +320,13 @@ def build(rid, doc, rules):
                         "sequences; analytics/campaign.py evaluates it, not "
                         "detection-as-code/evaluate.py, which has no campaign "
                         "operator.")
+    # A threshold rule needs a second negative that the FIRST one cannot express:
+    # enough member events to satisfy the count, spread wider than the timespan.
+    # The evaluator used to count the whole corpus and ignore the window, so this
+    # event set would have fired - and no fixture said so, because the only
+    # negative was "does not match at all". This is the case that pins the window.
+    spread = spread_negative(doc, events)
+
     neg = {
         "fixture_id": "NF-" + rid[:8],
         "rule_id": rid,
@@ -296,7 +336,8 @@ def build(rid, doc, rules):
         "tuning_decision": "pending",
         "must_not_match": {
             "events": [negative_event(doc, events[0] if events else {})]
-                      + installer_negatives(doc),
+                      + installer_negatives(doc)
+                      + spread,
         },
     }
     return pos, neg

@@ -28,7 +28,11 @@ references:
 logsource:
   product: windows
 correlation:
-  type: temporal
+  # `temporal_ordered`: filter -> consumer -> binding is the persistence
+  # shape. Created in the reverse order it is a cleanup, not an install.
+  # deploy/joins/wmi_subscription_triple.eql is a `sequence`, which is
+  # ordered; plain `temporal` made the harness answer a different question.
+  type: temporal_ordered
   rules:
     - 3b7e1c48-9d02-4a6f-8e15-c740b2d93af1
     - 7c4f9e02-5b83-4d61-a0f2-8e1d3c6b9a74
@@ -41,8 +45,12 @@ falsepositives:
   - Monitoring agents that recreate subscriptions after an update
 level: high
 conversion:
-  splunk: supported
+  splunk: unsupported
   elastic: unsupported
   kusto: unsupported
-  note: correlation rules are a Splunk-backend feature in pySigma 1.x
+  note: >
+    pySigma 1.x converts `temporal` for Splunk but not `temporal_ordered`.
+    The order is the detection (filter -> consumer -> binding), so it is
+    declared rather than dropped; deploy/joins/wmi_subscription_triple.eql
+    is a `sequence` and the KQL asserts the ordinal order.
 fixture_ref: fixtures/per_rule/1a2b3c4d-5e6f-4708-9a0b-1c2d3e4f5a03.json

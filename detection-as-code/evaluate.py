@@ -41,9 +41,47 @@ def load_collection(root):
     return rules
 
 
+class UnsupportedModifier(ValueError):
+    """A rule used a Sigma modifier this evaluator cannot answer.
+
+    Raised instead of returning False. A quiet False is indistinguishable from
+    "the rule did not match", so an unsupported modifier would make a rule
+    permanently silent while every fixture reported success - the exact defect
+    class this repository exists to catch, in the tool that does the catching.
+    """
+
+
+# Modifiers whose semantics are implemented in _compare_one or match_selection.
+# Everything else raises UnsupportedModifier, so adding a rule that needs one
+# fails at load instead of silently answering "no".
+SUPPORTED_MODIFIERS = {
+    "contains", "startswith", "endswith", "all", "re", "windash", "base64",
+    "exists", "fieldref", "cased", "lt", "lte", "gt", "gte", "utf16", "wide",
+}
+
+# Modifiers that change the comparison's case sensitivity. Sigma compares
+# strings case-insensitively; `cased` is the documented opt-out.
+CASE_MODIFIERS = {"cased"}
+
+# Two modifiers on one key cannot both be applied: `|contains|startswith`
+# would have to do both. Sigma rejects such keys at parse time.
+COMPARISON_MODIFIERS = {"contains", "startswith", "endswith", "re"}
+
+
 def _field_and_modifiers(key):
-    parts = key.split("|")
-    return parts[0], parts[1:]
+    parts = str(key).split("|")
+    field, mods = parts[0], [m.lower() for m in parts[1:]]
+    unknown = [m for m in mods if m not in SUPPORTED_MODIFIERS]
+    if unknown:
+        raise UnsupportedModifier(
+            f"modifier(s) {unknown} on field {field!r} are not implemented; "
+            f"supported: {sorted(SUPPORTED_MODIFIERS)}")
+    primary = [m for m in mods if m in COMPARISON_MODIFIERS]
+    if len(primary) > 1:
+        raise UnsupportedModifier(
+            f"{key!r} asks for {' and '.join(primary)} at once, which has no "
+            f"meaning; Sigma rejects a key with two comparison modifiers")
+    return field, mods
 
 
 def _coerce(value):
@@ -66,37 +104,148 @@ def _compare(actual, expected, mods, field):
     return _compare_one(actual, expected, mods)
 
 
+def _numbers(*values):
+    """(a, b) as floats, or None if either is not numeric.
+
+    Sysmon writes every EventData value as a string, so `Port` arrives as "80"
+    and a rule that writes `|lt: 1024` means the number. Returning None rather
+    than raising lets the caller answer "no match" without pretending a string
+    was smaller than an integer.
+    """
+    try:
+        return float(values[0]), float(values[1])
+    except (TypeError, ValueError):
+        return None
+
+
+def _decode_wide(text):
+    """UTF-16LE text as a str, tolerating the NUL-heavy way Sysmon stores it.
+
+    A `|wide` rule says the *string* is UTF-16LE encoded, which shows up in
+    captured fields as `c\x00a\x00l\x00c\x00` or, once a tool has stripped the
+    NULs, as the plain string again. Both are the same argument on the command
+    line, so both must match.
+    """
+    raw = str(text)
+    if "\x00" in raw:
+        data = raw.encode("latin-1", "ignore")
+        # LE unless the NULs sit in odd positions.
+        order = "utf-16-be" if raw[0] == "\x00" else "utf-16-le"
+        try:
+            return data.decode(order, "ignore")
+        except (UnicodeDecodeError, LookupError):
+            return raw.replace("\x00", "")
+    return raw
+
+
+def _compare_wide(actual, values, mods, cased):
+    """`|wide` / `|utf16`: compare the decoded text, then the plain text.
+
+    Accepting the plain form too is deliberate. Sysmon, EVTX export and most
+    EDR pipelines normalise UTF-16 to UTF-8 before it reaches a SIEM, so a rule
+    written against `|wide` would otherwise miss exactly the telemetry it was
+    written for. The modifier narrows nothing; it says "this string may have
+    travelled as UTF-16", and both spellings are that string.
+    """
+    decoded = _decode_wide(actual)
+    plain = str(actual).replace("\x00", "")
+    inner = [m for m in mods if m not in {"wide", "utf16", "utf16le", "utf16be"}]
+    if inner:
+        if _compare_one(decoded, values, inner + (["cased"] if cased else [])):
+            return True
+        return _compare_one(plain, values, inner + (["cased"] if cased else []))
+    folded = [_fold(str(v), cased) for v in values]
+    return any(_fold(decoded, cased) == v for v in folded) or any(
+        _fold(plain, cased) == v for v in folded)
+
+
 def _compare_one(actual, expected, mods):
-    actual_s = str(actual)
-    if "endswith" in mods:
-        return any(actual_s.endswith(str(v)) for v in ([expected] if not isinstance(expected, list) else expected))
-    if "startswith" in mods:
-        return any(actual_s.startswith(str(v)) for v in ([expected] if not isinstance(expected, list) else expected))
-    if "contains" in mods:
-        values = expected if isinstance(expected, list) else [expected]
-        return all(str(v) in actual_s for v in values) if "all" in mods else any(str(v) in actual_s for v in values)
-    if "re" in mods:
-        values = expected if isinstance(expected, list) else [expected]
-        for v in values:
-            lit = str(v).replace("\\", "\\\\")  # '\\.' -> '\\.' literal dot
-            if re.search(str(v), actual_s) or re.search(lit, actual_s):
+    """One event value against one rule value, with Sigma's semantics.
+
+    String comparison is case-INSENSITIVE unless `cased` is present. That is the
+    specification, and it is also what the data requires: a Windows image path
+    carries whatever case the caller used, so `C:\\WINDOWS\\System32\\CMD.EXE` and
+    `c:\\windows\\system32\\cmd.exe` are the same file.
+    """
+    cased = bool(CASE_MODIFIERS & set(mods))
+    values = expected if isinstance(expected, list) else [expected]
+
+    if {"wide", "utf16", "utf16le", "utf16be"} & set(mods):
+        return _compare_wide(actual, values, mods, cased)
+
+    # --- numeric comparison, before anything stringifies the value ---
+    if {"lt", "lte", "gt", "gte"} & set(mods):
+        for other in values:
+            pair = _numbers(actual, other)
+            if pair is None:
+                continue
+            a, b = pair
+            if "lt" in mods and a < b:
+                return True
+            if "lte" in mods and a <= b:
+                return True
+            if "gt" in mods and a > b:
+                return True
+            if "gte" in mods and a >= b:
                 return True
         return False
+
     if "windash" in mods:
-        values = expected if isinstance(expected, list) else [expected]
-        return any(str(v).replace("-", "/") in actual_s.replace("-", "/") for v in values)
+        # `windash` means any of - / or the unicode dashes is acceptable.
+        variants = ("-", "/", "\u2013", "\u2014", "\u2212")
+        a = str(actual)
+        for other in values:
+            for dash in variants:
+                if other.replace("-", dash) in a.replace("-", dash):
+                    return True
+        return False
+
     if "base64" in mods:
         import base64
-        values = expected if isinstance(expected, list) else [expected]
         try:
-            decoded = base64.b64decode(actual_s).decode("utf-8", "replace")
+            decoded = base64.b64decode(str(actual), validate=True).decode(
+                "utf-8", "replace")
         except Exception:
             return False
-        return any(str(v) in decoded for v in values)
-    values = expected if isinstance(expected, list) else [expected]
+        return any(_fold(str(v), cased) in _fold(decoded, cased)
+                   for v in values)
+
+    if "re" in mods:
+        # Sigma regex is case-insensitive unless |cased. `re.IGNORECASE` rather
+        # than lowercasing the pattern: lowercasing would rewrite character
+        # classes and escapes, which is a different program.
+        flags = 0 if cased else re.IGNORECASE
+        for other in values:
+            pattern = str(other)
+            try:
+                if re.search(pattern, str(actual), flags):
+                    return True
+            except re.error:
+                # An invalid pattern is the rule author's error, not a
+                # non-match. Say so rather than reporting silence.
+                raise UnsupportedModifier(
+                    f"invalid regex {pattern!r} in rule") from None
+        return False
+
+    actual_s = _fold(str(actual), cased)
+    folded = [(str(v), _fold(str(v), cased)) for v in values]
+
+    if "endswith" in mods:
+        return any(actual_s.endswith(v) for _, v in folded)
+    if "startswith" in mods:
+        return any(actual_s.startswith(v) for _, v in folded)
+    if "contains" in mods:
+        if "all" in mods:
+            return all(v in actual_s for _, v in folded)
+        return any(v in actual_s for _, v in folded)
     if "all" in mods:
-        return all(str(v) == actual_s for v in values)
-    return any(str(v) == actual_s for v in values)
+        return all(v == actual_s for _, v in folded)
+    return any(v == actual_s for _, v in folded)
+
+
+def _fold(text, cased):
+    """Casefold a string the way Sigma compares strings."""
+    return text if cased else text.casefold()
 
 
 def match_selection(event, selection):
@@ -120,7 +269,18 @@ def match_selection(event, selection):
 
 
 def _tokenize(condition):
-    return re.findall(r"\(|\)|\b1 of them\b|\ball of them\b|\b1 of\b|\ball of\b|\band\b|\bor\b|\bnot\b|[A-Za-z0-9_*]+", condition)
+    """Split a condition into tokens, keeping `all of them` as ONE token.
+
+    The parser's `all of` branch reads the *next* token to decide between
+    `them` and `sel*`. Emitting `all of them` as a single token meant that
+    branch never ran and the whole condition resolved as an unknown name ->
+    False: `all of them` was silently always false, which makes any rule using
+    it permanently silent. Sigma writes it as two words, so it is tokenised as
+    two words.
+    """
+    text = re.sub(r"\b(all|1) of them\b", r"\1 of  them", condition)
+    return re.findall(r"\(|\)|\b1 of\b|\ball of\b|\band\b|\bor\b|\bnot\b|them|[A-Za-z0-9_*]+",
+                      text)
 
 
 def eval_condition(condition, results):
@@ -464,17 +624,27 @@ def eval_temporal(doc, events, rules, ordered):
         groups.setdefault(group_key, []).append(ev)
     for evs in groups.values():
         evs = sorted(evs, key=lambda e: _parse_span(e.get("_ts", 0)))
-        cursor, indexes = 0, []
-        for member in members:
+        used, indexes = set(), []
+        for position, member in enumerate(members):
             found = None
-            for i in range(cursor, len(evs)):
+            # Ordered: search forward from the last match, so the members run in
+            # time order. Unordered: any unused event will do. Either way an
+            # event may be consumed only once - a sequence of three things is
+            # three things. The old code searched from `found` rather than
+            # `found + 1` for the unordered case, so two members could both
+            # match the same event and a one-event fixture satisfied a
+            # multi-member rule.
+            start = indexes[-1] + 1 if ordered and indexes else 0
+            for i in range(start, len(evs)):
+                if i in used:
+                    continue
                 if eval_detection(member, evs[i]):
                     found = i
                     break
             if found is None:
                 break
             indexes.append(found)
-            cursor = found + 1 if ordered else found
+            used.add(found)
         if len(indexes) != len(members):
             continue
         first = _parse_span(evs[indexes[0]].get("_ts", 0))
@@ -485,6 +655,37 @@ def eval_temporal(doc, events, rules, ordered):
     return False, "no temporal sequence match"
 
 
+def _max_in_window(timestamps, window_seconds):
+    """The largest number of timestamps inside any window of that width.
+
+    Two pointers over a sorted list. This is the only honest way to answer
+    "at least N inside the timespan": counting the whole corpus answers
+    "at least N ever", which is a different question and a much easier one to
+    satisfy. A beacon rule with a 10-minute window fired on twenty requests
+    spread across twenty minutes before this existed.
+    """
+    stamps = sorted(timestamps)
+    best = 0
+    start = 0
+    for end, now in enumerate(stamps):
+        while now - stamps[start] > window_seconds:
+            start += 1
+        best = max(best, end - start + 1)
+    return best
+
+
+def _window_seconds(corr):
+    """The correlation's timespan in seconds, or None if it declares none."""
+    raw = corr.get("timespan")
+    if raw is None:
+        return None
+    secs = _parse_span(raw)
+    if not secs:
+        raise UnsupportedModifier(
+            f"correlation timespan {raw!r} is not a duration like 10m / 1h")
+    return secs
+
+
 def eval_event_count(doc, events, rules):
     """Sigma `event_count`: at least N member matches per group inside timespan."""
     corr = doc.get("correlation", {})
@@ -493,19 +694,34 @@ def eval_event_count(doc, events, rules):
         return False, "correlation member not found in collection"
     gte, lt = _corr_condition(corr.get("condition"))
     group_by = corr.get("group-by", []) or []
-    counts = {}
-    for ev in events:
-        if any(eval_detection(m, ev) for m in members):
-            key = tuple(str(ev.get(g, "\x00missing")) for g in group_by)
-            counts[key] = counts.get(key, 0) + 1
-    if not counts:
+    window = _window_seconds(corr)
+
+    stamps = {}
+    for order, ev in enumerate(events):
+        if not any(eval_detection(m, ev) for m in members):
+            continue
+        key = tuple(str(ev.get(g, "\x00missing")) for g in group_by)
+        # `_ts` is the harness's event clock. An event without one cannot be
+        # placed in a window, so it is counted at its position in the list -
+        # better than dropping it and silently shrinking the count.
+        ts = ev.get("_ts", order)
+        stamps.setdefault(key, []).append(float(ts))
+
+    if not stamps:
         return False, "no member matches"
-    best = max(counts.values())
+
+    span = "" if window is None else f" in {corr.get('timespan')}"
+    best = 0
+    for key, times in stamps.items():
+        count = (_max_in_window(times, window) if window is not None
+                 else len(times))
+        best = max(best, count)
+
     if gte is not None and best < gte:
-        return False, f"event_count {best} < {gte}"
+        return False, f"event_count {best}{span} < {gte}"
     if lt is not None and best >= int(lt):
-        return False, f"event_count {best} >= lt {lt}"
-    return True, f"event_count {best} >= {gte}"
+        return False, f"event_count {best}{span} >= lt {lt}"
+    return True, f"event_count {best}{span} >= {gte}"
 
 
 def eval_rule(doc, events, rules):

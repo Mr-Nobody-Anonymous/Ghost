@@ -525,12 +525,72 @@ check, so this entry is written after the fact from the commit log; the
   It caught three of my own counting errors while being written.
 
 
-- **A repo-wide scan for superseded totals, because `assessment.md` was not the
-  only one.** `docs/maturity.md` still said "all 38 are `designed`" and "37
+- **Make the document that says every number is measured keep that promise.**
+  `docs/assessment.md` now derives all of them, and the same rot was cleaned out
+  of `docs/maturity.md` ("all 38 are `designed`", "37 each"),
+  `metrics/README.md` ("an entry for all 38 rules") and `inventory.md`
+  ("37 rules"). A repo-wide scan, because `assessment.md` was not the only one.** `docs/maturity.md` still said "all 38 are `designed`" and "37
   each"; `metrics/README.md` said "an entry for all 38 rules"; `inventory.md`
   opened its arithmetic with "37 rules". Each was true when written. The scan
   reads every `.md` outside the changelog and fails on a rule total that
   contradicts the tree. It found `inventory.md` on its first run.
+
+
+- **The evaluator answered a different question than Sigma asks.** Six defects,
+  every one of which made a rule silently miss traffic it was written to catch.
+  Nothing caught them because a fixture and its rule were generated from the
+  same (wrong) assumption, so they agreed with each other and disagreed with
+  real telemetry.
+  - **Case sensitivity.** Sigma compares strings case-insensitively unless
+    `|cased` is used; the evaluator was case-sensitive everywhere. A Windows
+    path arrives in whatever case the caller used, so `Image|endswith:
+    '\\cmd.exe'` reported False for `C:\\WINDOWS\\System32\\CMD.EXE`. `|re` was
+    affected too, which mattered: `dns_random_label_query` writes `^[a-z]{13,}`
+    and did not match an uppercase label. `|cased` now opts back in.
+  - **`|lt` / `|lte` / `|gt` / `|gte` were not implemented** and fell through to
+    string equality, so `{"Port|lt": 1024}` against `{"Port": 80}` was False -
+    not because 80 is not less than 1024 but because `"80" != "1024"`.
+  - **Unknown modifiers were answered with a quiet False.** `|cidr` on a field
+    loaded, validated, converted, and matched nothing forever. They now raise
+    `UnsupportedModifier`, and `validate_rules.py` rejects them at load with the
+    field named.
+  - **`|wide` / `|utf16` were declared but unimplemented** - the declaration was
+    mine, added while fixing the above, which is the same defect the file was
+    fixing. Both spellings of a UTF-16 string now match; a probe table asserts
+    every declared modifier actually answers correctly.
+  - **`all of them` was silently always false.** The tokeniser emitted it as one
+    token, so the parser's `all of` branch never ran and it resolved as an
+    unknown name. `1 of them` too.
+  - **`event_count` ignored its timespan.** It counted the whole corpus, so a
+    10-minute beacon rule fired on twenty requests spread across twenty minutes
+    and reported `event_count 20`. Now a sliding window, reported as
+    `event_count 11 in 10m`. The generated negatives carry a spread-out case
+    that fails against the old code on all three count rules.
+  - **Plain `temporal` let two members consume the same event** (`cursor = found`
+    instead of `found + 1`), so a one-event fixture satisfied a multi-member rule.
+- **Two rules silently had the wrong ordering.** `patch_sequence` and
+  `wmi_subscription_triple` are creation sequences - the order *is* the
+  detection - but declared plain `temporal`, which accepts any order. Their EQL
+  was a `sequence` and their KQL asserted `steps == range(1, N)`, so the bundle
+  enforced an order the harness did not. They now declare `temporal_ordered` and
+  the harness rejects time-reversed sequences.
+- **...which cost them their Splunk query, and that is the honest outcome.**
+  pySigma raises `NotImplementedError` for `temporal_ordered` on every backend,
+  so both rules went from `splunk: supported` (a declaration that was false once
+  the order was declared) to `unsupported`. Splunk conversion is therefore
+  **36/39, not 38/39**. Rather than drop the ordering or leave two rules
+  undeployed on the backend this repository targets, `deploy/build_joins.py` now
+  writes the ordered SPL: `multisearch` -> `streamstats` for the running ordinal
+  -> `dc()` of steps in order -> enforce the timespan. pySigma's own `temporal`
+  output is `stats dc(event_type) by _time`, which discards order entirely.
+- **The deploy manifest never carried the search window.** A correlation bins
+  `_time span=10m` and Splunk runs it over a 5-minute default window, so at most
+  five minutes of events could land in a ten-minute bin: the threshold was
+  unreachable at any volume. Every manifest entry now states `earliest`/`latest`,
+  and correlations state the `window_required` they were written for.
+- **`test_savedsearches.py` skipped eight tests and reported one skip.** `dist/`
+  is gitignored, so on a clean checkout the class collapsed into a single skip
+  and the eight tests below it never ran. It now builds the artifact.
 
 
 ## Versioning

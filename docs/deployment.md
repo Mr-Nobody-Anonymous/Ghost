@@ -17,7 +17,7 @@ conversion run. As of the current pin:
 
 | Backend | Rules that convert | What you get |
 |---|---|---|
-| Splunk | 38/39 | everything except the cross-source campaign rule, which needs two indices |
+| Splunk | 36/39 | the cross-source campaign rule (needs two indices) and the two `temporal_ordered` sequences, which no pySigma backend converts; `deploy/joins/*.spl` carries those |
 | Elastic | 32/39 | single-event rules only; correlations must be rebuilt (see §6) |
 | Kusto / Sentinel | 32/39 | same, plus `fieldref` does not translate |
 

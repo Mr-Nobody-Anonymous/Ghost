@@ -23,7 +23,7 @@ engineering is provable, the detection is not.
 | Python tooling | ~12,400 lines | validator, evaluator, generator, capture kit, linters, precision harness, Navigator export |
 | Docs | 82 files / ~5,300 lines | runbook, maturity, gaps, deployment, technique lab guide, triage per rule |
 | Gate stages | 20 | each fails on its own, none can skip; stage 0 pins the environment |
-| Tests | 273 | structural, behavioural, scope-enforcing, field-plausibility, and mutation-verified |
+| Tests | 309 | structural, behavioural, scope-enforcing, field-plausibility, and mutation-verified |
 | Open gaps | 17 of 38 | none closed by prose; each names what it needs |
 
 Every number in that table is read out of the tree by
@@ -37,7 +37,7 @@ These hold every time `ci/gate.sh` runs. This is the part you can rely on.
 - **Every rule parses as Sigma 2.1** and uses only real correlation types.
 - **Every field a rule reads is documented**, and selections that cannot match
   (Sysmon 10 targeting a DLL, EventID 23 as a delete) are rejected by name.
-- **Every rule converts to the backend it claims** — 38/39 Splunk, 32/39
+- **Every rule converts to the backend it claims** — 36/39 Splunk, 32/39
   Elastic and Kusto. Over- and under-claiming both fail.
 - **Every rule matches its own generated event and rejects its negative** —
   39/39 pairs. The negative is built from scratch, not mutated out of the positive.

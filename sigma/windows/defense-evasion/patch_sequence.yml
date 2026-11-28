@@ -34,7 +34,12 @@ references:
 logsource:
   product: windows
 correlation:
-  type: temporal
+  # `temporal_ordered`: the CPU read must come BEFORE the tamper. Plain
+  # `temporal` accepts the same events in any order, so a tamper followed by
+  # an unrelated 4663 read was the same detection. The EQL and KQL joins this
+  # rule ships (deploy/joins/patch_sequence.eql) already enforce the order -
+  # declaring `temporal` here made the harness disagree with its own bundle.
+  type: temporal_ordered
   rules:
     - 4663b1a0-0000-4000-8000-000000000001
     - 5e1c0f27-3a64-4b18-9d75-0c2f8a41b6e3
@@ -46,11 +51,13 @@ falsepositives:
   - Driver installation workflows that briefly stop a security service
 level: medium
 conversion:
-  splunk: supported
+  splunk: unsupported
   elastic: unsupported
   kusto: unsupported
   note: >
-    Only Splunk's pySigma backend implements correlation rules. The member rules
-    convert everywhere; the temporal join must be built in the SIEM for Elastic
-    and Kusto. See ci/convert_check.py.
+    pySigma 1.x converts `temporal` for Splunk but not `temporal_ordered` -
+    ordering is not expressible in the backend's correlation support. The
+    ordering requirement is real (a CPU read AFTER the tamper is not this
+    detection), so the rule declares it and ships the ordered query from
+    deploy/joins/patch_sequence.eql and .kql, which do express it.
 fixture_ref: fixtures/per_rule/1a2b3c4d-5e6f-4708-9a0b-1c2d3e4f5a05.json

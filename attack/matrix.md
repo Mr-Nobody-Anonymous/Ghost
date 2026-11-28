@@ -83,7 +83,7 @@ A technique is covered only when telemetry, rule, compilation, TP fixture, and F
 
 ## Deployability (generated from ci/convert_check.py)
 
-Conversion stamp: sha256:fd9b4636c36678b1. A rule is only deployable where the backend is `supported`.
+Conversion stamp: sha256:edb0d9c557d6acc3. A rule is only deployable where the backend is `supported`.
 
 | Rule | splunk | elastic | kusto |
 |---|---|---|---|
@@ -100,7 +100,7 @@ Conversion stamp: sha256:fd9b4636c36678b1. A rule is only deployable where the b
 | [sigma/network/proxy/ua_anomaly.yml](sigma/network/proxy/ua_anomaly.yml) | yes | yes | yes |
 | [sigma/pyinstaller_onefile_execution.yml](sigma/pyinstaller_onefile_execution.yml) | yes | yes | yes |
 | [sigma/runkey_schtask_startup_persistence.yml](sigma/runkey_schtask_startup_persistence.yml) | yes | yes | yes |
-| [sigma/windows/defense-evasion/patch_sequence.yml](sigma/windows/defense-evasion/patch_sequence.yml) | yes | **no** | **no** |
+| [sigma/windows/defense-evasion/patch_sequence.yml](sigma/windows/defense-evasion/patch_sequence.yml) | **no** | **no** | **no** |
 | [sigma/windows/defense-evasion/security_component_tamper.yml](sigma/windows/defense-evasion/security_component_tamper.yml) | yes | yes | yes |
 | [sigma/windows/file/keylog_encrypted_file.yml](sigma/windows/file/keylog_encrypted_file.yml) | yes | yes | yes |
 | [sigma/windows/file/mei_extraction_dir.yml](sigma/windows/file/mei_extraction_dir.yml) | yes | yes | yes |
@@ -116,7 +116,7 @@ Conversion stamp: sha256:fd9b4636c36678b1. A rule is only deployable where the b
 | [sigma/windows/persistence/wmi_binding_create.yml](sigma/windows/persistence/wmi_binding_create.yml) | yes | yes | yes |
 | [sigma/windows/persistence/wmi_consumer_create.yml](sigma/windows/persistence/wmi_consumer_create.yml) | yes | yes | yes |
 | [sigma/windows/persistence/wmi_filter_create.yml](sigma/windows/persistence/wmi_filter_create.yml) | yes | yes | yes |
-| [sigma/windows/persistence/wmi_subscription_triple.yml](sigma/windows/persistence/wmi_subscription_triple.yml) | yes | **no** | **no** |
+| [sigma/windows/persistence/wmi_subscription_triple.yml](sigma/windows/persistence/wmi_subscription_triple.yml) | **no** | **no** | **no** |
 | [sigma/windows/process/dns_query_burst_host.yml](sigma/windows/process/dns_query_burst_host.yml) | yes | **no** | **no** |
 | [sigma/windows/process/dns_random_label_query.yml](sigma/windows/process/dns_random_label_query.yml) | yes | yes | yes |
 | [sigma/windows/process/dropper_unsigned_temp_exec.yml](sigma/windows/process/dropper_unsigned_temp_exec.yml) | yes | yes | yes |
@@ -127,4 +127,4 @@ Conversion stamp: sha256:fd9b4636c36678b1. A rule is only deployable where the b
 | [sigma/windows/registry/cpu_info_read.yml](sigma/windows/registry/cpu_info_read.yml) | yes | yes | yes |
 | [sigma/wmi_event_subscription_persistence.yml](sigma/wmi_event_subscription_persistence.yml) | yes | yes | yes |
 
-Totals: splunk 38/39, elastic 32/39, kusto 32/39
+Totals: splunk 36/39, elastic 32/39, kusto 32/39

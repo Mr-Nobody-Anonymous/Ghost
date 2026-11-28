@@ -1,5 +1,5 @@
 {
-  "generated_utc": "sha256:fd9b4636c36678b1",
+  "generated_utc": "sha256:edb0d9c557d6acc3",
   "rules": 39,
   "backends": [
     "splunk",
@@ -216,8 +216,9 @@
     },
     "sigma/windows/defense-evasion/patch_sequence.yml": {
       "splunk": {
-        "actual": "supported",
-        "declared": "supported"
+        "actual": "unsupported",
+        "declared": "unsupported",
+        "reason": "unsupported: Correlation type 'temporal_ordered' is not supported by backend."
       },
       "elastic": {
         "actual": "unsupported",
@@ -462,8 +463,9 @@
     },
     "sigma/windows/persistence/wmi_subscription_triple.yml": {
       "splunk": {
-        "actual": "supported",
-        "declared": "supported"
+        "actual": "unsupported",
+        "declared": "unsupported",
+        "reason": "unsupported: Correlation type 'temporal_ordered' is not supported by backend."
       },
       "elastic": {
         "actual": "unsupported",
@@ -475,7 +477,7 @@
         "declared": "unsupported",
         "reason": "unsupported: Backend does not support correlation rules."
       },
-      "note": "correlation rules are a Splunk-backend feature in pySigma 1.x",
+      "note": ">",
       "correlation": true
     },
     "sigma/windows/process/dns_query_burst_host.yml": {

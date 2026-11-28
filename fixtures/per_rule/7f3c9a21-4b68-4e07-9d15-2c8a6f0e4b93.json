@@ -351,7 +351,7 @@
         "product": "windows"
       },
       "correlation": {
-        "type": "temporal",
+        "type": "temporal_ordered",
         "rules": [
           "4663b1a0-0000-4000-8000-000000000001",
           "5e1c0f27-3a64-4b18-9d75-0c2f8a41b6e3"
@@ -367,10 +367,10 @@
       ],
       "level": "medium",
       "conversion": {
-        "splunk": "supported",
+        "splunk": "unsupported",
         "elastic": "unsupported",
         "kusto": "unsupported",
-        "note": "Only Splunk's pySigma backend implements correlation rules. The member rules convert everywhere; the temporal join must be built in the SIEM for Elastic and Kusto. See ci/convert_check.py.\n"
+        "note": "pySigma 1.x converts `temporal` for Splunk but not `temporal_ordered` - ordering is not expressible in the backend's correlation support. The ordering requirement is real (a CPU read AFTER the tamper is not this detection), so the rule declares it and ships the ordered query from deploy/joins/patch_sequence.eql and .kql, which do express it.\n"
       },
       "fixture_ref": "fixtures/per_rule/1a2b3c4d-5e6f-4708-9a0b-1c2d3e4f5a05.json"
     },
@@ -405,7 +405,7 @@
         "product": "windows"
       },
       "correlation": {
-        "type": "temporal",
+        "type": "temporal_ordered",
         "rules": [
           "3b7e1c48-9d02-4a6f-8e15-c740b2d93af1",
           "7c4f9e02-5b83-4d61-a0f2-8e1d3c6b9a74",
@@ -422,10 +422,10 @@
       ],
       "level": "high",
       "conversion": {
-        "splunk": "supported",
+        "splunk": "unsupported",
         "elastic": "unsupported",
         "kusto": "unsupported",
-        "note": "correlation rules are a Splunk-backend feature in pySigma 1.x"
+        "note": "pySigma 1.x converts `temporal` for Splunk but not `temporal_ordered`. The order is the detection (filter -> consumer -> binding), so it is declared rather than dropped; deploy/joins/wmi_subscription_triple.eql is a `sequence` and the KQL asserts the ordinal order.\n"
       },
       "fixture_ref": "fixtures/per_rule/1a2b3c4d-5e6f-4708-9a0b-1c2d3e4f5a03.json"
     },
