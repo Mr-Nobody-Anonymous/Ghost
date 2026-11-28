@@ -469,6 +469,57 @@ class CountByTest(unittest.TestCase):
         self.assertIn("per Computer", why)
 
 
+class TimeframeTest(unittest.TestCase):
+    """Sigma's `timeframe` is the window for an aggregate condition.
+
+    It was read by nothing. Three events spread over twenty minutes satisfied
+    `count() > 2` with `timeframe: 5m` - the same defect as the correlation
+    `timespan`, in the operator Sigma 2.1 actually ships for single rules.
+    """
+
+    def doc(self):
+        return {"detection": {"selection": {"EventID": 1}, "timeframe": "5m",
+                              "condition": "selection | count() > 2"}}
+
+    def test_a_burst_inside_the_timeframe_fires(self):
+        events = [{"EventID": 1, "_ts": i * 2} for i in range(3)]
+        self.assertTrue(evaluate.eval_rule(self.doc(), events, {})[0])
+
+    def test_the_same_events_spread_beyond_it_do_not(self):
+        events = [{"EventID": 1, "_ts": i * 600} for i in range(3)]
+        hit, why = evaluate.eval_rule(self.doc(), events, {})
+        self.assertFalse(hit, f"20 minutes is not a 5-minute burst: {why}")
+        self.assertIn("in 5m", why)
+
+    def test_timeframe_is_not_treated_as_a_selection(self):
+        """It lives beside the selections and used to be evaluated as one."""
+        self.assertTrue(evaluate.eval_detection(self.doc(), {"EventID": 1}),
+                        "a rule with a timeframe must still match per event")
+
+    def test_an_unparseable_timeframe_raises(self):
+        doc = {"detection": {"s": {"EventID": 1}, "timeframe": "soon",
+                             "condition": "s | count() > 2"}}
+        with self.assertRaises(evaluate.UnsupportedModifier):
+            evaluate.eval_rule(doc, [{"EventID": 1, "_ts": 0}], {})
+
+
+class ListConditionTest(unittest.TestCase):
+    """A list condition means "any of these"; it used to raise TypeError."""
+
+    def test_any_alternative_matches(self):
+        doc = {"detection": {"a": {"EventID": 1}, "b": {"EventID": 2},
+                             "condition": ["a", "b"]}}
+        self.assertTrue(evaluate.eval_detection(doc, {"EventID": 1}))
+        self.assertTrue(evaluate.eval_detection(doc, {"EventID": 2}))
+        self.assertFalse(evaluate.eval_detection(doc, {"EventID": 9}))
+
+    def test_through_eval_rule(self):
+        doc = {"detection": {"a": {"EventID": 1}, "b": {"EventID": 2},
+                             "condition": ["a", "b"]}}
+        self.assertTrue(evaluate.eval_rule(doc, [{"EventID": 2}], {})[0])
+        self.assertFalse(evaluate.eval_rule(doc, [{"EventID": 9}], {})[0])
+
+
 class QueryTest(unittest.TestCase):
     """`query` is the Sigma 2 helper that lists several full searches."""
 

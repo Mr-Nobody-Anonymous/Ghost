@@ -612,6 +612,29 @@ check, so this entry is written after the fact from the commit log; the
   `pipeline/lint_suricata.py` caught the duplicate on the next run.
 
 
+- **Fix two more discarded thresholds, and make Suricata match Sigma's case
+  rules.** `_corr_condition` read `gte` and `lt` and returned `(None, None)` for
+  `gt` and `lte` - which every caller treats as "no constraint", so a rule
+  written `{gt: 20}` fired at 1. `count() by Computer` matched the group clause
+  and counted everything anyway, so two events on one host plus one on another
+  satisfied "more than two on the same host". Separately, the Suricata
+  signatures mirrored Sigma string matches without `nocase`: Sigma is
+  case-insensitive and Suricata is not, so `/POLL` alerted in one and not the
+  other. All nine contents now carry it.
+- **Sigma's `timeframe` was read by nothing.** `count() > 2` with
+  `timeframe: 5m` counted the whole corpus, so three events over twenty minutes
+  satisfied a five-minute aggregate - the same defect as the correlation
+  `timespan`, in the operator single rules use. It is enforced now and the
+  reason string says which window it used. `timeframe` was also being evaluated
+  as if it were a selection, which made every rule that declares one silently
+  false.
+- **A list condition raised `TypeError`.** Sigma 2.1 allows
+  `condition: [a, b]` meaning "any of these"; the tokeniser expected a string
+  and the traceback said `expected string or bytes-like object, got 'list'` -
+  an unreadable way to say the rule is fine. Both `eval_detection` and
+  `eval_rule` now answer it.
+
+
 ## Versioning
 
 `tools/release.py` derives the version from the date and the existing tags

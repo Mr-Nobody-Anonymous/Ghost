@@ -340,13 +340,24 @@ def eval_detection(doc, event):
     det = doc.get("detection", {})
     results = {}
     for name, body in det.items():
-        if name == "condition":
+        if name == "condition" or name == "timeframe":
             continue
         if name.startswith("filter"):
             results[name] = match_selection(event, body)
         else:
             results[name] = match_selection(event, body)
     condition = det.get("condition", "")
+    # `timeframe` is not a selection - it is the aggregation window for a
+    # `count()` condition, handled in eval_rule. Skipping it here stops it being
+    # evaluated as a selection that matches nothing, which made every rule with
+    # a timeframe silently false.
+    for name in list(results):
+        if name == "timeframe":
+            del results[name]
+    # A list condition is "any of these"; Sigma 2.1 allows it and it used to
+    # raise TypeError from the tokeniser.
+    if isinstance(condition, list):
+        return any(eval_condition(str(alt), results) for alt in condition)
     # filter sections are negated by convention when referenced as `not filter`
     return eval_condition(condition, results)
 
@@ -676,6 +687,32 @@ def eval_temporal(doc, events, rules, ordered):
     return False, "no temporal sequence match"
 
 
+def _timeframe(doc):
+    """The rule's `timeframe` in seconds, or None - Sigma's aggregation window."""
+    raw = (doc.get("detection") or {}).get("timeframe")
+    if raw is None:
+        return None
+    secs = _parse_span(raw)
+    if not secs:
+        raise UnsupportedModifier(
+            f"timeframe {raw!r} is not a duration like 5m / 1h")
+    return secs
+
+
+def _window_slot(event, doc):
+    """Which `timeframe` bucket an event falls in, or 0 when there is no window.
+
+    A `count() > N` selection with `timeframe: 5m` means N inside five minutes.
+    The timeframe was read by nothing, so three events spread over twenty
+    minutes satisfied a five-minute aggregate - the same defect as the
+    correlation `timespan`, in the other operator.
+    """
+    window = _timeframe(doc)
+    if not window:
+        return 0
+    return int(float(event.get("_ts", 0)) // window)
+
+
 def _max_in_window(timestamps, window_seconds):
     """The largest number of timestamps inside any window of that width.
 
@@ -757,6 +794,18 @@ def eval_rule(doc, events, rules):
     if not isinstance(events, list):
         events = [events]
     condition = doc.get("detection", {}).get("condition", "")
+    # Sigma lets `condition` be a list of alternatives, any of which matches.
+    # A list used to reach `re.search` and raise `TypeError: expected string or
+    # bytes like object, got 'list'` - an unreadable way to say "this rule is
+    # fine". Any-of is the documented meaning, so it is answered rather than
+    # rejected.
+    if isinstance(condition, list):
+        for alternative in condition:
+            if eval_rule({**doc, "detection": {**doc.get("detection", {}),
+                                               "condition": alternative}},
+                         events, rules)[0]:
+                return True, f"matched alternative {alternative!r}"
+        return False, "no listed condition matched"
     m = re.search(r"count\(\)\s*(?:by\s*([\w\-]+))?\s*(>=|>)\s*(\d+)", condition)
     if m and "count()" in condition:
         base_condition = condition.split("|", 1)[0].strip()
@@ -777,13 +826,19 @@ def eval_rule(doc, events, rules):
             # stays on the first pipe only.
             tally = {}
             for ev in matched:
-                key = ev.get(group_field, "\x00missing")
+                key = (ev.get(group_field, "\x00missing"),
+                       _window_slot(ev, doc))
                 tally[key] = tally.get(key, 0) + 1
             counted = max(tally.values()) if tally else 0
             grouped = f"max per {group_field}"
         else:
-            counted, grouped = len(matched), "total"
-            tally = {}
+            slots = {}
+            for ev in matched:
+                slot = _window_slot(ev, doc)
+                slots[slot] = slots.get(slot, 0) + 1
+            counted = max(slots.values()) if slots else 0
+            grouped = "total" + (f" in {doc['detection']['timeframe']}"
+                                 if _timeframe(doc) else "")
         ok = counted > threshold if m.group(2) == ">" else counted >= threshold
         return ok, f"count={counted} ({grouped}) threshold{m.group(2)}{threshold}"
     for ev in events:
