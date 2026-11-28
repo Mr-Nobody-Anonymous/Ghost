@@ -593,10 +593,31 @@ def _not_filter_from(event, doc):
 
 
 def _corr_condition(cond):
-    """Return (gte, lt) from a Sigma correlation condition block or scalar."""
+    """(gte, lt) from a correlation condition - the form the caller can check.
+
+    Sigma 2.1 allows five operators here, and only two of them were read.
+    `{gt: 20}` and `{lte: 20}` returned `(None, None)`, which every caller
+    treats as "no constraint" - so a rule written `gt: 20` fired at 1, 2, 20,
+    anything. Silently ignoring a threshold is worse than rejecting it: the rule
+    loads, converts, and is simply not the detection it claims to be.
+
+    `gt` and `lte` are folded into the inclusive pair because the two callers
+    compare integers: `gt: N` is `gte: N + 1` and `lte: N` is `lt: N + 1`.
+    """
     if isinstance(cond, dict):
-        gte = cond.get("gte")
-        return (int(gte) if gte is not None else None), cond.get("lt")
+        known = {"gte", "gt", "lte", "lt"}
+        unknown = set(cond) - known
+        if unknown:
+            raise UnsupportedModifier(
+                f"correlation condition {sorted(unknown)} is not a Sigma "
+                f"operator; expected one of {sorted(known)}")
+        gte, lt = cond.get("gte"), cond.get("lt")
+        if cond.get("gt") is not None:
+            gte = int(cond["gt"]) + 1
+        if cond.get("lte") is not None:
+            lt = int(cond["lte"]) + 1
+        return (int(gte) if gte is not None else None,
+                int(lt) if lt is not None else None)
     if cond is None:
         return 1, None
     try:
@@ -736,7 +757,7 @@ def eval_rule(doc, events, rules):
     if not isinstance(events, list):
         events = [events]
     condition = doc.get("detection", {}).get("condition", "")
-    m = re.search(r"count\(\)\s*(?:by\s*[\w\-]+)?\s*(>=|>)\s*(\d+)", condition)
+    m = re.search(r"count\(\)\s*(?:by\s*([\w\-]+))?\s*(>=|>)\s*(\d+)", condition)
     if m and "count()" in condition:
         base_condition = condition.split("|", 1)[0].strip()
         det = doc.get("detection", {})
@@ -745,9 +766,26 @@ def eval_rule(doc, events, rules):
             results = {k: match_selection(ev, v) for k, v in det.items() if k != "condition"}
             if eval_condition(base_condition, results):
                 matched.append(ev)
-        threshold = int(m.group(2))
-        return (len(matched) > threshold if m.group(1) == ">" else len(matched) >= threshold), \
-            f"count={len(matched)} threshold={threshold}"
+        threshold = int(m.group(3))
+        group_field = m.group(1)
+        if group_field:
+            # `count() by Computer > 2` counts per Computer. Ignoring the
+            # group turned it into `count() > 2` over the whole corpus: two
+            # events on one host plus one on another satisfied a condition
+            # that says "more than two on the SAME host". The `|` in
+            # `condition.split("|")` also has to survive, so the split above
+            # stays on the first pipe only.
+            tally = {}
+            for ev in matched:
+                key = ev.get(group_field, "\x00missing")
+                tally[key] = tally.get(key, 0) + 1
+            counted = max(tally.values()) if tally else 0
+            grouped = f"max per {group_field}"
+        else:
+            counted, grouped = len(matched), "total"
+            tally = {}
+        ok = counted > threshold if m.group(2) == ">" else counted >= threshold
+        return ok, f"count={counted} ({grouped}) threshold{m.group(2)}{threshold}"
     for ev in events:
         if eval_detection(doc, ev):
             return True, "matched"

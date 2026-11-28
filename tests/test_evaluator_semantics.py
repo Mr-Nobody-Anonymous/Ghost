@@ -393,6 +393,82 @@ class TemporalOrderTest(unittest.TestCase):
                          "ordered does not")
 
 
+class CorrelationThresholdTest(unittest.TestCase):
+    """Every Sigma threshold operator must narrow the rule, not vanish.
+
+    `_corr_condition` read `gte` and `lt` and ignored `gt` and `lte`, returning
+    `(None, None)` - which every caller reads as "no constraint". A rule written
+    `{gt: 20}` therefore fired at 1. The failure is invisible from outside: the
+    rule loads, validates and converts, and is simply a different detection.
+    """
+
+    def test_all_five_operators_are_read(self):
+        self.assertEqual(evaluate._corr_condition({"gte": 5}), (5, None))
+        self.assertEqual(evaluate._corr_condition({"lt": 5}), (None, 5))
+        self.assertEqual(evaluate._corr_condition({"gt": 5}), (6, None))
+        self.assertEqual(evaluate._corr_condition({"lte": 5}), (None, 6))
+        self.assertEqual(evaluate._corr_condition({"gt": 1, "lt": 10}), (2, 10))
+
+    def test_an_unknown_operator_raises(self):
+        with self.assertRaises(evaluate.UnsupportedModifier):
+            evaluate._corr_condition({"gte": 1, "approximately": 5})
+
+    def test_gt_actually_excludes_the_boundary(self):
+        doc = {"correlation": {"type": "event_count", "rules": ["a"],
+                               "group-by": ["Computer"], "timespan": "5m",
+                               "condition": {"gt": 3}}}
+        member = {"detection": {"s": {"EventID": 1}, "condition": "s"}}
+        events = [{"EventID": 1, "_ts": i, "Computer": "h"} for i in range(4)]
+        self.assertTrue(evaluate.eval_rule(doc, events, {"a": member})[0])
+        self.assertFalse(
+            evaluate.eval_rule(doc, events[:3], {"a": member})[0],
+            "gt 3 must not fire at exactly 3")
+
+    def test_lte_actually_excludes_the_boundary(self):
+        doc = {"correlation": {"type": "event_count", "rules": ["a"],
+                               "group-by": ["Computer"], "timespan": "5m",
+                               "condition": {"lte": 2}}}
+        member = {"detection": {"s": {"EventID": 1}, "condition": "s"}}
+        events = [{"EventID": 1, "_ts": i, "Computer": "h"} for i in range(3)]
+        self.assertTrue(evaluate.eval_rule(doc, events[:2], {"a": member})[0])
+        self.assertFalse(evaluate.eval_rule(doc, events[:3], {"a": member})[0])
+
+
+class CountByTest(unittest.TestCase):
+    """`count() by X` counts per X; it is not `count()`.
+
+    The group clause was matched but discarded, so `count() by Computer > 2`
+    counted every matching event in the corpus regardless of host. Two events
+    on one machine and one on another satisfied a rule that says "more than two
+    on the same machine".
+    """
+
+    def doc(self, condition):
+        return {"detection": {"s": {"EventID": 1}, "condition": condition}}
+
+    def test_by_group_counts_per_group(self):
+        doc = self.doc("s | count() by Computer > 2")
+        one_host = [{"EventID": 1, "_ts": i, "Computer": "h"} for i in range(3)]
+        two_hosts = ([{"EventID": 1, "_ts": i, "Computer": "h"} for i in range(2)]
+                     + [{"EventID": 1, "_ts": 9, "Computer": "k"}])
+        self.assertTrue(evaluate.eval_rule(doc, one_host, {})[0])
+        self.assertFalse(evaluate.eval_rule(doc, two_hosts, {})[0],
+                         "the group-by must not be ignored")
+
+    def test_without_a_group_it_counts_everything(self):
+        doc = self.doc("s | count() >= 3")
+        events = [{"EventID": 1, "_ts": i, "Computer": "h"} for i in range(3)]
+        self.assertTrue(evaluate.eval_rule(doc, events, {})[0])
+        self.assertFalse(evaluate.eval_rule(doc, events[:2], {})[0])
+
+    def test_the_reason_string_names_the_grouping(self):
+        """A count that says `count=2` without saying per-what is unreadable."""
+        doc = self.doc("s | count() by Computer > 2")
+        events = [{"EventID": 1, "_ts": i, "Computer": "h"} for i in range(2)]
+        _, why = evaluate.eval_rule(doc, events, {})
+        self.assertIn("per Computer", why)
+
+
 class QueryTest(unittest.TestCase):
     """`query` is the Sigma 2 helper that lists several full searches."""
 

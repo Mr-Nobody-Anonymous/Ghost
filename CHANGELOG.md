@@ -536,8 +536,9 @@ check, so this entry is written after the fact from the commit log; the
   contradicts the tree. It found `inventory.md` on its first run.
 
 
-- **The evaluator answered a different question than Sigma asks.** Six defects,
-  every one of which made a rule silently miss traffic it was written to catch.
+- **Fix six evaluator defects that made rules silently miss traffic.** The
+  evaluator answered a different question than Sigma asks, six times over, and
+  every one of them made a rule miss traffic it was written to catch.
   Nothing caught them because a fixture and its rule were generated from the
   same (wrong) assumption, so they agreed with each other and disagreed with
   real telemetry.
@@ -591,6 +592,24 @@ check, so this entry is written after the fact from the commit log; the
 - **`test_savedsearches.py` skipped eight tests and reported one skip.** `dist/`
   is gitignored, so on a clean checkout the class collapsed into a single skip
   and the eight tests below it never ran. It now builds the artifact.
+
+
+- **Two more evaluator defects, same class: a threshold that was matched and
+  then discarded.**
+  - `_corr_condition` read `gte` and `lt` and returned `(None, None)` for `gt`
+    and `lte`. Every caller treats `(None, None)` as "no constraint", so a rule
+    written `{gt: 20}` fired at 1. All five operators are now read, and an
+    operator that is not one of the five raises instead of being ignored.
+  - `count() by Computer` matched the group clause and counted everything
+    anyway. Two events on one host plus one on another satisfied "more than two
+    on the same host". The grouping is now applied and the reason string says
+    `count=2 (max per Computer)` so the number is readable.
+- **The Suricata rules were case-sensitive and the Sigma rules were not.** Every
+  `content:` in `suricata_xid_xseq.rules` mirrors a Sigma string match, and
+  Sigma is case-insensitive, so `/POLL` alerted in Sigma and not in Suricata -
+  the same traffic, two answers. All nine contents now carry `nocase`. The
+  first attempt at this produced `nocase; nocase;`, which Suricata rejects;
+  `pipeline/lint_suricata.py` caught the duplicate on the next run.
 
 
 ## Versioning
