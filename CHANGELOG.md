@@ -621,7 +621,8 @@ check, so this entry is written after the fact from the commit log; the
   signatures mirrored Sigma string matches without `nocase`: Sigma is
   case-insensitive and Suricata is not, so `/POLL` alerted in one and not the
   other. All nine contents now carry it.
-- **Sigma's `timeframe` was read by nothing.** `count() > 2` with
+- **Enforce Sigma's timeframe**, and answer a list condition. The
+  `timeframe` field was read by nothing: `count() > 2` with
   `timeframe: 5m` counted the whole corpus, so three events over twenty minutes
   satisfied a five-minute aggregate - the same defect as the correlation
   `timespan`, in the operator single rules use. It is enforced now and the
@@ -633,6 +634,13 @@ check, so this entry is written after the fact from the commit log; the
   and the traceback said `expected string or bytes-like object, got 'list'` -
   an unreadable way to say the rule is fine. Both `eval_detection` and
   `eval_rule` now answer it.
+
+
+- **G-39 records the evaluator defects as one gap.** Ten of them, all the same
+  class: a rule that loads, validates, converts, passes its fixture, and is not
+  the detection it claims to be. They belong in the register next to the
+  installer filter (G-38) rather than only in the changelog, because the register
+  is what a reader consults to decide whether to trust this collection.
 
 
 ## Versioning
