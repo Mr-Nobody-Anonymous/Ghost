@@ -7,7 +7,7 @@ prose fixes it — it needs a lab machine, a sample, or an hours-long capture.
 This file is the answer to "what is this missing". It is generated from a real
 audit, not a wishlist: the same list drove the commits dated 2026-11-27.
 
-**Now: 39 gaps - 17 open, 22 closed.** The count is checked against
+**Now: 40 gaps - 17 open, 23 closed.** The count is checked against
 the rows by `tests/test_gap_register.py`; it is not maintained by hand.
 
 ---
@@ -85,30 +85,14 @@ These cannot be fixed with a query. They need a sensor decision.
 | G-25 | `autorun_inf_writes.yml` | Windows 10 1703+ ignores AutoRun for USB media, so half the technique is historical. Kept as a spread-artifact signal, not an execution one. |
 | G-26 | `ua_anomaly.yml` is a hunt lead, not a detection | A user-agent match is the weakest possible C2 signal: one string a builder can set to anything. It is rated low and labelled as a lead, and that is the decision, not a defect. What is still missing is the run that shows how often it fires on real proxy traffic - the benign corpus and a live proxy, neither of which exists here. |
 
-### P2. Analytic depth
-
-| ID | Gap | Detail |
-|---|---|---|
-
-### P2b. Operational path
-
-| ID | Gap | Detail |
-|---|---|---|
-
-### P2c. Reproducibility and scope
-
-| ID | Gap | Detail |
-|---|---|---|
-
-
 
 ### P3. Engineering hygiene
 
 | ID | Gap | Detail |
 |---|---|---|
 | G-17 | No sample, so `sample_ref: PIN-0000` everywhere | Absence is by design (defensive repo). The pin schema is ready; nothing to pin. |
-| G-22 | No baseline capture has been taken | `tools/verify_baseline.py` now exists and says exactly what a capture is missing; the capture itself is still G-02. |
 | G-21 | Captures are not reproducible | `tools/evtx_to_fixture.py` records the input hash, the config hash and the evaluator's verdict, so a captured fixture is tied to the box it came from - but not to an image anyone can rebuild. | `telemetry/lab-image.json` declares the intended host (Windows build, Sysmon version, required logs, audit policy, UTC clock) and every capture records which values it could report against it; a capture from a different build, or from no stated build, refuses to be filed as a fixture. **Still open for the image itself:** no VM was built from this manifest. This makes a capture attestable, not reproducible - that needs a lab. |
+| G-22 | No baseline capture has been taken | `tools/verify_baseline.py` now exists and says exactly what a capture is missing; the capture itself is still G-02. |
 
 ---
 
@@ -145,26 +129,27 @@ because a paragraph was added.
 
 | ID | Gap | Closed by |
 |---|---|---|
+| G-08 | File and registry **reads** are unobserved until a SACL exists | `tools/build_sacl_script.py` derives the SACL targets from the rules that read a 4663 field - exactly one rule does, and the generator fails when that count and the targets disagree. `deploy/telemetry/set-sacls.ps1` backs up each ACL, verifies the SACL reads back, and has `-Rollback`. **The script has never been run on Windows** - there is no PowerShell here, and the tests check its shape rather than its effect |
 | G-12 | Beacon jitter is not detected | `analytics/beacon_jitter.py`: inter-arrival analysis with a KS-style test, driven by the emulator's own output; a constant interval fails it |
 | G-13 | The stage0 → stage1 join is not implemented | `analytics/stage_join.py`: `ParentProcessGuid` join with an explicit no-join path, tested on both a joined and a deliberately unjoined capture |
 | G-14 | Five correlations are Splunk-only | `ci/convert_check.py` measures the 5 unsupported rules and `deploy/build_bundle.py` refuses to ship them as if they converted |
 | G-15 | No `1 of` cross-source campaign rule | `sigma/campaign_implant_sequence.yml`, cross-source by design, evaluated by the corpus evaluator |
 | G-16 | YARA rules have no corpus | `tools/build_yara_corpus.py` + 12 generated near-miss files; widening the rule's branch fires on a benign file that carries a real indicator for a real reason |
+| G-18 | Triage steps are untested | `tools/generate_playbooks.py` + `response/check_playbooks.py`: all 39 playbooks verified against the fields their rules actually read. **Still not worked by a human** |
+| G-19 | `attack/cache/` is 55 MB and gitignored | `tools/verify_pins.py` separates *verified from bytes* from *derived-only*, and catches a review measured against a tree that has since moved |
 | G-20 | No pre-commit hook | `.githooks/pre-commit`: lint, tests, fixture freshness - the same three things, before the commit exists |
+| G-27 | **No deployment procedure** | The repo could emit 39 queries and a manifest but said nothing about ingesting telemetry, mapping `EventCode`->`EventID`, or applying suppression. `docs/deployment.md` now covers all of it, and `tools/check_deployment_doc.py` verifies the half that can be verified here: every path it names exists, every count matches (`36/39` Splunk, `32/39` Elastic and Kusto, read from `conversion.json`), and the four commands that depend only on this repo are executed on every gate run. **The other half has never run** - installing Sysmon, loading saved searches, applying a SACL on Windows, producing an alert. That half is named, not implied |
+| G-28 | Field-name mapping is vendor-specific | `telemetry/field-map.json` names all 36 fields a rule reads on Splunk, Elastic and Kusto; generated configs are checked in the gate. **Still not executed against a live platform** |
 | G-29 | No saved-search packaging | `tools/build_saved_searches.py`: installable, disabled, uniquely named, verified by test |
 | G-30 | No alert-quality feedback loop | `metrics/tuning_log.json` + `tools/tune.py`: an observation without a rule that claims it fails the gate |
 | G-31 | No dependency pinning | `requirements.txt` with hashes; stage 0 fails when the environment drifts from it |
 | G-32 | The emulator was never checked against its rules | `tools/emulate.py --verify`: every descriptor is evaluated against the rule it claims to feed |
+| G-33 | **Fake Zeek** | Two code blocks fenced as Zeek called functions Zeek does not have, so a reader who pasted them got a syntax error and no explanation. Now labelled pseudocode beside the real log fields, with a `zeek-cut` command that works |
 | G-34 | The defensive-only claim was prose | `tests/test_scope.py`: no binary artifacts, no offensive tooling, no live C2 |
 | G-35 | No Python linter or formatter | `ruff check .` as gate stage 2, configured to catch undefined names and closures rather than style |
 | G-36 | No release or change discipline | `tools/release.py`: version derived from the changelog, digest over content, every commit must be recorded |
-| G-39 | **The evaluator answered a different question than Sigma asks.** Ten defects, each of which made a rule silently miss traffic it was written for: case-sensitive string matching (Sigma is case-insensitive unless `\|cased`), `\|lt`/`\|gt`/`\|lte`/`\|gte` unimplemented and falling through to string equality, unknown modifiers answered with a quiet `False`, `all of them` always false, `event_count` ignoring its `timespan`, plain `temporal` letting two members consume one event, correlation `gt`/`lte` ignored, `count() by X` ignoring the group, and `timeframe` ignored. Every fixture passed throughout, because a fixture and its rule were generated from the same assumption. | `tests/test_evaluator_semantics.py` (46 tests) holds the specification, not the implementation: case, all five threshold operators, the window in both directions, distinct-event consumption, and a probe table asserting every declared modifier actually answers. `tools/generate_fixtures.py` now emits a spread-out negative for every count rule, which fails against the old code on all three. |
-| G-38 | **A rule's installer filter was dead code.** `runkey_schtask_startup_persistence` negated a filter on `ParentImage` - but its `sel_runkey` branch selects Sysmon 12-14, registry events that carry the writing process in `Image` and have no parent field at all. The filter evaluated against a missing key, returned False, and the rule fired on **every MSI install**. It was reviewed, tested, converted to three backends, and covered by a playbook, because the fixture it was tested against contained only the attacker-shaped event and never the installer the filter existed for. | `tests/test_field_plausibility.py`: asserts that in any rule negating a filter, every selected branch can be rejected by at least one filter, and that a filter only counts if the branch's events can carry the field it tests. The fixture now carries both installer events as `must_not_match`, so the broken rule fails evaluation with `FP failed` and the fixed one passes. |
 | G-37 | No upstream Sigma rule overlap check | `tools/sigmahq_overlap.py`: 3,164-rule pinned snapshot, family/product/technique/directed-coverage join; **no duplicate, no divergence**, two ancestor-path artefacts recorded as artefacts |
-| G-28 | Field-name mapping is vendor-specific | `telemetry/field-map.json` names all 36 fields a rule reads on Splunk, Elastic and Kusto; generated configs are checked in the gate. **Still not executed against a live platform** |
-| G-19 | `attack/cache/` is 55 MB and gitignored | `tools/verify_pins.py` separates *verified from bytes* from *derived-only*, and catches a review measured against a tree that has since moved |
-| G-33 | **Fake Zeek** | Two code blocks fenced as Zeek called functions Zeek does not have, so a reader who pasted them got a syntax error and no explanation. Now labelled pseudocode beside the real log fields, with a `zeek-cut` command that works |
-| G-27 | **No deployment procedure** | The repo could emit 39 queries and a manifest but said nothing about ingesting telemetry, mapping `EventCode`->`EventID`, or applying suppression. `docs/deployment.md` now covers all of it, and `tools/check_deployment_doc.py` verifies the half that can be verified here: every path it names exists, every count matches (`36/39` Splunk, `32/39` Elastic and Kusto, read from `conversion.json`), and the four commands that depend only on this repo are executed on every gate run. **The other half has never run** - installing Sysmon, loading saved searches, applying a SACL on Windows, producing an alert. That half is named, not implied |
-| G-08 | File and registry **reads** are unobserved until a SACL exists | `tools/build_sacl_script.py` derives the SACL targets from the rules that read a 4663 field - exactly one rule does, and the generator fails when that count and the targets disagree. `deploy/telemetry/set-sacls.ps1` backs up each ACL, verifies the SACL reads back, and has `-Rollback`. **The script has never been run on Windows** - there is no PowerShell here, and the tests check its shape rather than its effect |
-| G-18 | Triage steps are untested | `tools/generate_playbooks.py` + `response/check_playbooks.py`: all 39 playbooks verified against the fields their rules actually read. **Still not worked by a human** |
+| G-38 | **A rule's installer filter was dead code.** `runkey_schtask_startup_persistence` negated a filter on `ParentImage` - but its `sel_runkey` branch selects Sysmon 12-14, registry events that carry the writing process in `Image` and have no parent field at all. The filter evaluated against a missing key, returned False, and the rule fired on **every MSI install**. It was reviewed, tested, converted to three backends, and covered by a playbook, because the fixture it was tested against contained only the attacker-shaped event and never the installer the filter existed for. | `tests/test_field_plausibility.py`: asserts that in any rule negating a filter, every selected branch can be rejected by at least one filter, and that a filter only counts if the branch's events can carry the field it tests. The fixture now carries both installer events as `must_not_match`, so the broken rule fails evaluation with `FP failed` and the fixed one passes. |
+| G-39 | **The evaluator answered a different question than Sigma asks.** Ten defects, each of which made a rule silently miss traffic it was written for: case-sensitive string matching (Sigma is case-insensitive unless `\|cased`), `\|lt`/`\|gt`/`\|lte`/`\|gte` unimplemented and falling through to string equality, unknown modifiers answered with a quiet `False`, `all of them` always false, `event_count` ignoring its `timespan`, plain `temporal` letting two members consume one event, correlation `gt`/`lte` ignored, `count() by X` ignoring the group, and `timeframe` ignored. Every fixture passed throughout, because a fixture and its rule were generated from the same assumption. | `tests/test_evaluator_semantics.py` (46 tests) holds the specification, not the implementation: case, all five threshold operators, the window in both directions, distinct-event consumption, and a probe table asserting every declared modifier actually answers. `tools/generate_fixtures.py` now emits a spread-out negative for every count rule, which fails against the old code on all three. |
+| G-40 | **The register's own count could not fail, and its checks were one-directional.** The prose said "39 gaps - 17 open, 22 closed" and the test that was supposed to check it asserted that the number appeared *somewhere* in the document - so adding a 40th gap passed, because its own row contains "40". Rows were appended at the bottom of the closed table for several passes, leaving G-08 after G-19 and G-39 after G-36, and nothing looked at order. Three subsection headers (P2, P2b, P2c) carried column headings and no rows, which reads as "nothing found here" beside sections that plainly had. | `tests/test_gap_register.py` parses the summary sentence and compares all three numbers to the rows, requires gap numbers to run 1..N with no reuse, and requires each table to read in number order; `tests/test_assessment_counts.py` derives the open/closed split from the tables rather than from the prose. Verified by five mutations - reordering, reusing a number, raising either count, and adding an unrecorded gap - each of which now fails. |
 

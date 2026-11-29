@@ -659,6 +659,17 @@ check, so this entry is written after the fact from the commit log; the
   tracked one was not touched, and `--out` no longer crashes when the path is
   outside the repository. Verified by adding a fake technique to the layer
   (fails) and by marking every rule `validated` (the score assertion fires).
+- **Make the register's own count checkable, and say what the evaluator did.**
+  The count test asserted the number appeared somewhere in the document, so a
+  40th gap passed because its own row contains "40"; five mutations now fail,
+  including that one. Rows are required to read in number order and to number
+  1..N with no reuse, three empty subsections are gone, and the assessment's
+  open/closed split is derived from the tables rather than from the prose
+  (G-40). Separately, `evaluate.py` reported a negative-only fixture - no
+  positive events, passes by staying quiet - as `TP failed: no match`, which
+  names the wrong defect; it now says what happened, refuses an empty fixture,
+  and skips `_template.json`, whose placeholder rule id was being reported as a
+  failed rule and was being counted as a 40th negative fixture.
 
 
 ## Versioning

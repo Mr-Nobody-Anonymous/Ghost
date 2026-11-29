@@ -867,6 +867,17 @@ def run_fixture(doc, fixture, rules):
     merged.update(fixture.get("members", {}) or {})
     rules = merged
     events = fixture.get("events", [])
+    neg_events = (fixture.get("must_not_match") or {}).get("events") or []
+    if not events and neg_events:
+        # A negative-only fixture: it carries no positive events, so "the rule
+        # did not match" is the pass condition, not a failed true positive.
+        # Reported as `TP failed: no match` it read like a broken rule and sent
+        # a reader looking for a defect in the detection.
+        if eval_rule(doc, neg_events, rules)[0]:
+            return False, "FP failed: negative event matched", []
+        return True, "negative fixture: correctly stayed quiet", []
+    if not events:
+        return False, "fixture has no events to evaluate", []
     matched, reason = eval_rule(doc, events, rules)
     if not matched:
         return False, f"TP failed: {reason}", []
@@ -874,8 +885,6 @@ def run_fixture(doc, fixture, rules):
     ok, why = assert_fields(matched_events, fixture.get("assert_fields", {}))
     if not ok:
         return False, f"field assertion failed: {why}", matched_events
-    neg = fixture.get("must_not_match", {})
-    neg_events = neg.get("events", [])
     if neg_events:
         hit, reason = eval_rule(doc, neg_events, rules)
         if hit:
@@ -890,7 +899,11 @@ def main():
     args = ap.parse_args()
 
     rules = load_collection(ROOT)
-    files = sorted(pathlib.Path(args.fixtures).glob("*.json"))
+    # `_`-prefixed files are scaffolds (`_template.json`), not fixtures. Globbing
+    # them in reported the template's placeholder rule id as a failure, which
+    # buried a real failure in noise the first time it happened.
+    files = sorted(f for f in pathlib.Path(args.fixtures).glob("*.json")
+                   if not f.name.startswith("_"))
     if args.rule:
         files = [f for f in files if f.stem == args.rule]
 
@@ -906,7 +919,12 @@ def main():
         ok, reason, _ = run_fixture(doc, fx, rules)
         if ok:
             passed += 1
-            print(f"PASS {rid[:8]} {doc.get('title','')}")
+            # Show the reason when it says something. `pass` is the boring case;
+            # "correctly stayed quiet" is the one a reader needs, because a
+            # negative fixture and a rule that had nothing to match look
+            # identical in a bare PASS line.
+            suffix = "" if reason == "pass" else f" - {reason}"
+            print(f"PASS {rid[:8]} {doc.get('title','')}{suffix}")
         else:
             failed += 1
             print(f"FAIL {rid[:8]} {doc.get('title','')}: {reason}")

@@ -77,8 +77,11 @@ def actual():
         "medium": levels.count("medium"),
         "low": levels.count("low"),
         "techniques": len(techniques),
-        "positive": len(list((ROOT / "fixtures" / "per_rule").glob("*.json"))),
-        "negative": len(list((ROOT / "fixtures" / "negative").glob("*.json"))),
+        # `_template.json` is a scaffold with a placeholder rule id, not a
+        # fixture; counting it inflated the table by one and made the CLI try to
+        # evaluate a rule that does not exist.
+        "positive": len(list((ROOT / "fixtures" / "per_rule").glob("[!_]*.json"))),
+        "negative": len(list((ROOT / "fixtures" / "negative").glob("[!_]*.json"))),
         "suricata": sum(len(re.findall(r"^alert\s", p.read_text(encoding="utf-8"), re.M))
                         for p in (ROOT / "sigma").rglob("*.rules")),
         "yara": yara,
@@ -144,6 +147,31 @@ class InventoryTest(unittest.TestCase):
         cell = self.row("Open gaps")
         self.assertIn(f"{stated.group(2)} of {stated.group(1)}", cell,
                       "assessment and register disagree about the gap count")
+
+    def test_closed_gap_count_matches_the_closed_table(self):
+        """The `G-` rows are the count; the register must not round its own work.
+
+        `test_open_gap_count` cross-checks the assessment against the register's
+        prose, so both documents can agree on a number that no row supports.
+        This derives the split from the tables themselves and requires the
+        prose to match - the same treatment the inventory table gets.
+        """
+        register = (ROOT / "docs" / "gap-register.md").read_text(encoding="utf-8")
+        rows = re.findall(r"^\|\s*G-(\d+)\s*\|", register, re.M)
+        self.assertTrue(rows, "the register has no G- rows to count")
+        total = len(rows)
+
+        closed_section = register.split("## Closed since this register was written")[-1]
+        closed = len(re.findall(r"^\|\s*G-\d+\s*\|", closed_section, re.M))
+        stated = re.search(
+            r"\*\*Now: (\d+) gaps - (\d+) open, (\d+) closed", register)
+        self.assertIsNotNone(stated, "the register stopped stating its own count")
+        self.assertEqual(
+            (int(stated.group(1)), int(stated.group(2)), int(stated.group(3))),
+            (total, total - closed, closed),
+            f"{total} rows with {closed} after the closed heading, but the prose "
+            f"says {stated.group(1)} gaps - {stated.group(2)} open, "
+            f"{stated.group(3)} closed")
 
     def test_rule_quality_profile(self):
         """The profile table is labelled "measured, not asserted"."""

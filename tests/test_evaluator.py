@@ -129,6 +129,53 @@ class EvaluatorTests(unittest.TestCase):
             self.assertFalse(ok, f"mutant rule still passed: {reason}")
 
 
+class CliReportingTest(unittest.TestCase):
+    """What the evaluator says when it is wrong, and when it is right.
+
+    The CLI's text is the only feedback a rule author gets. It reported a
+    negative-only fixture - one that carries no positive events and passes by
+    staying quiet - as `TP failed: no match`, which names the wrong defect and
+    sends the reader to the detection instead of the fixture. These tests pin
+    the wording to the verdict.
+    """
+
+    def run_cli(self, *args):
+        return subprocess.run(
+            [sys.executable, str(ROOT / "detection-as-code" / "evaluate.py"), *args],
+            capture_output=True, text=True)
+
+    def test_negative_corpus_passes_and_says_so(self):
+        r = self.run_cli("--fixtures", str(ROOT / "fixtures" / "negative"))
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn("negative fixture: correctly stayed quiet", r.stdout)
+        self.assertNotIn("TP failed", r.stdout,
+                         "a negative fixture reported as a failed true positive")
+
+    def test_a_negative_fixture_that_matches_is_a_failure(self):
+        """The other half: staying quiet must be checked, not assumed."""
+        fx = json.loads((ROOT / "fixtures" / "per_rule" / FIXTURES[0].name)
+                        .read_text(encoding="utf-8"))
+        neg = copy.deepcopy(fx)
+        neg["must_not_match"] = {"events": fx["events"]}   # positive events as negatives
+        neg["events"] = []
+        doc = RULES[fx["rule_id"]]
+        ok, reason, _ = evaluate.run_fixture(doc, neg, RULES)
+        self.assertFalse(ok)
+        self.assertIn("FP failed", reason)
+
+    def test_fixture_with_no_events_at_all_is_an_error_not_a_pass(self):
+        doc = next(iter(RULES.values()))
+        ok, reason, _ = evaluate.run_fixture(doc, {"events": []}, RULES)
+        self.assertFalse(ok, "an empty fixture passed as if it proved something")
+        self.assertIn("no events", reason)
+
+    def test_templates_are_not_evaluated(self):
+        """`_template.json` carries a placeholder rule id; it is not a fixture."""
+        r = self.run_cli("--fixtures", str(ROOT / "fixtures" / "negative"))
+        self.assertNotIn("_template", r.stdout)
+        self.assertNotIn("rule 00000000", r.stdout)
+
+
 class GateComponentTests(unittest.TestCase):
     def test_validator_catches_duplicate_key(self):
         with tempfile.TemporaryDirectory() as tmp:

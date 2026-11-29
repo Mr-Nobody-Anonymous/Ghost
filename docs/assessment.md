@@ -17,14 +17,14 @@ engineering is provable, the detection is not.
 | Component | Count | What it is |
 |---|---|---|
 | Sigma rules | 39 | 33 single-event + 5 correlations + 1 campaign, 18 ATT&CK techniques |
-| Fixtures | 79 | 39 positive + 40 negative, generated and verified |
+| Fixtures | 78 | 39 positive + 39 negative, generated and verified |
 | Suricata rules | 3 | custom-header C2 signatures |
 | YARA rules | 11 | structural implant fingerprint plus packer and stage families |
 | Python tooling | ~12,400 lines | validator, evaluator, generator, capture kit, linters, precision harness, Navigator export |
 | Docs | 82 files / ~5,300 lines | runbook, maturity, gaps, deployment, technique lab guide, triage per rule |
 | Gate stages | 20 | each fails on its own, none can skip; stage 0 pins the environment |
-| Tests | 325 | structural, behavioural, scope-enforcing, field-plausibility, and mutation-verified |
-| Open gaps | 17 of 39 | none closed by prose; each names what it needs |
+| Tests | 332 | structural, behavioural, scope-enforcing, field-plausibility, and mutation-verified |
+| Open gaps | 17 of 40 | none closed by prose; each names what it needs |
 
 Every number in that table is read out of the tree by
 `tests/test_assessment_counts.py`, so it fails the gate rather than drifting
