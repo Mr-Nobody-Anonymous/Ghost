@@ -32,6 +32,7 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "detection-as-code"))
 
 import evaluate  # noqa: E402
+import validate_rules  # noqa: E402
 
 
 class CaseInsensitivityTest(unittest.TestCase):
@@ -518,6 +519,46 @@ class ListConditionTest(unittest.TestCase):
                              "condition": ["a", "b"]}}
         self.assertTrue(evaluate.eval_rule(doc, [{"EventID": 2}], {})[0])
         self.assertFalse(evaluate.eval_rule(doc, [{"EventID": 9}], {})[0])
+
+
+class ValidatorAgreementTest(unittest.TestCase):
+    """The validator and the evaluator must advertise the same modifier set.
+
+    `validate_rules.KNOWN_MODIFIERS` is a hand-kept copy of
+    `evaluate.SUPPORTED_MODIFIERS`, because the validator is deliberately
+    single-file and offline. A copy that drifts is worse than no check: a
+    rule using a modifier the validator has learned about but the evaluator
+    has not will load clean and then match nothing forever, which is exactly
+    the failure `check_modifiers` was written to prevent.
+    """
+
+    def test_modifier_sets_agree(self):
+        self.assertEqual(
+            validate_rules.KNOWN_MODIFIERS, evaluate.SUPPORTED_MODIFIERS,
+            "validate_rules.KNOWN_MODIFIERS and evaluate.SUPPORTED_MODIFIERS "
+            "have drifted; a rule can pass validation with a modifier the "
+            "evaluator cannot answer")
+
+    def test_comparison_sets_agree(self):
+        self.assertEqual(
+            validate_rules.COMPARISON_MODIFIERS,
+            evaluate.COMPARISON_MODIFIERS,
+            "the two modules disagree about which modifiers are comparisons, "
+            "so they reject different two-modifier keys")
+
+    def test_validator_rejects_everything_the_evaluator_rejects(self):
+        """Checked through both entry points, not just by set equality."""
+        for name in sorted(evaluate.SUPPORTED_MODIFIERS):
+            doc = {"detection": {"sel": {f"F|{name}": "x"}, "condition": "sel"}}
+            with self.subTest(modifier=name):
+                self.assertEqual(validate_rules.check_modifiers(doc), [],
+                                 f"the evaluator supports |{name} but the "
+                                 f"validator reports it as unimplemented")
+        doc = {"detection": {"sel": {"F|cidr": "10.0.0.0/8"},
+                             "condition": "sel"}}
+        self.assertTrue(validate_rules.check_modifiers(doc),
+                        "the validator accepted |cidr, which the evaluator "
+                        "cannot answer")
 
 
 class QueryTest(unittest.TestCase):

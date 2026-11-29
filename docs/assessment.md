@@ -23,7 +23,7 @@ engineering is provable, the detection is not.
 | Python tooling | ~12,400 lines | validator, evaluator, generator, capture kit, linters, precision harness, Navigator export |
 | Docs | 82 files / ~5,300 lines | runbook, maturity, gaps, deployment, technique lab guide, triage per rule |
 | Gate stages | 20 | each fails on its own, none can skip; stage 0 pins the environment |
-| Tests | 322 | structural, behavioural, scope-enforcing, field-plausibility, and mutation-verified |
+| Tests | 325 | structural, behavioural, scope-enforcing, field-plausibility, and mutation-verified |
 | Open gaps | 17 of 39 | none closed by prose; each names what it needs |
 
 Every number in that table is read out of the tree by

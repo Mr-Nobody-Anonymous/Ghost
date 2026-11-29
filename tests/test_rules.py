@@ -10,6 +10,7 @@ import pathlib
 import re
 import subprocess
 import sys
+import tempfile
 import unittest
 
 try:
@@ -195,15 +196,30 @@ class RuleTests(unittest.TestCase):
         Every fixture is `designed`, so every score must be 1. A layer showing
         green would be the repository's own central false claim, rendered as a
         heat map.
+
+        The generator is run on a temporary copy, not on the tracked file. It
+        used to be run in place, which meant (a) this "is it stale?" check
+        rewrote the file it was checking, so it only ever failed on the very
+        first run after the generator's embedded date changed, and (b) every
+        gate run left the tree dirty, because the date it stamps is today's.
+        Producing into a temporary file is also the honest test: what is
+        compared is the generator's output against what is committed.
         """
         out = ROOT / "attack" / "navigator-layer.json"
         self.assertTrue(out.is_file(), "run tools/export_navigator.py")
         before = out.read_text()
-        r = subprocess.run([sys.executable, str(ROOT / "tools" / "export_navigator.py")],
-                           capture_output=True, text=True)
-        self.assertEqual(r.returncode, 0, r.stderr)
-        layer = json.loads(out.read_text())
-        self.assertEqual(before, out.read_text(), "navigator layer is stale")
+        with tempfile.TemporaryDirectory() as tmp:
+            fresh = pathlib.Path(tmp) / "layer.json"
+            r = subprocess.run(
+                [sys.executable, str(ROOT / "tools" / "export_navigator.py"),
+                 "--out", str(fresh)],
+                capture_output=True, text=True)
+            self.assertEqual(r.returncode, 0, r.stderr)
+            layer = json.loads(fresh.read_text(encoding="utf-8"))
+            self.assertEqual(before, fresh.read_text(encoding="utf-8"),
+                             "navigator layer is stale")
+        self.assertEqual(before, out.read_text(), "the check modified the "
+                         "tracked layer; it must generate to a temp file")
         scores = {t["score"] for t in layer["techniques"]}
         self.assertEqual(scores, {1},
                          f"with no captured fixture every score must be 1, got {scores}")

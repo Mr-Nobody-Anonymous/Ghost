@@ -23,7 +23,6 @@ Usage:
     python3 tools/export_navigator.py --out x.json
 """
 import argparse
-import datetime
 import json
 import pathlib
 import sys
@@ -122,8 +121,8 @@ def main():
         "versions": {"attack": version, "navigator": "5.1.0", "layer": "4.5"},
         "domain": "enterprise-attack",
         "description": (
-            f"Generated {datetime.datetime.now(datetime.UTC).date().isoformat()} "
-            f"from {len(rules)} Sigma rules. Score is evidence, not rule count: "
+            "Generated from "
+            f"{len(rules)} Sigma rules. Score is evidence, not rule count: "
             f"1 = designed, 2 = captured, 3 = validated. "
             f"No rule has a captured fixture, so every score here is 1."),
         "filters": {"platforms": ["Windows"]},
@@ -160,7 +159,14 @@ def main():
     scores = {}
     for t in techniques:
         scores[t["score"]] = scores.get(t["score"], 0) + 1
-    print(f"wrote {out.relative_to(ROOT)}: {len(techniques)} techniques "
+    # --out may point outside the repository (the tests write to a temporary
+    # directory to compare output without touching the tracked layer), so the
+    # label must not assume the output is under ROOT.
+    try:
+        label = out.relative_to(ROOT)
+    except ValueError:
+        label = out
+    print(f"wrote {label}: {len(techniques)} techniques "
           f"across {len(used_tactics)} tactics; scores {dict(sorted(scores.items()))}")
     return 0
 

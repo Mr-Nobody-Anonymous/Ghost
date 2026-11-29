@@ -6,7 +6,7 @@
     "layer": "4.5"
   },
   "domain": "enterprise-attack",
-  "description": "Generated 2026-11-28 from 39 Sigma rules. Score is evidence, not rule count: 1 = designed, 2 = captured, 3 = validated. No rule has a captured fixture, so every score here is 1.",
+  "description": "Generated from 39 Sigma rules. Score is evidence, not rule count: 1 = designed, 2 = captured, 3 = validated. No rule has a captured fixture, so every score here is 1.",
   "filters": {
     "platforms": [
       "Windows"

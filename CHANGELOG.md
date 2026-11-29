@@ -636,11 +636,29 @@ check, so this entry is written after the fact from the commit log; the
   `eval_rule` now answer it.
 
 
-- **G-39 records the evaluator defects as one gap.** Ten of them, all the same
+- **Record the evaluator defects as G-39, one gap.** Ten of them, all the same
   class: a rule that loads, validates, converts, passes its fixture, and is not
   the detection it claims to be. They belong in the register next to the
   installer filter (G-38) rather than only in the changelog, because the register
   is what a reader consults to decide whether to trust this collection.
+- **Pin the validator to the evaluator's list.** `validate_rules` keeps its own
+  `KNOWN_MODIFIERS` so it stays single-file and offline, and nothing stopped
+  that copy from drifting - a modifier the validator learned about but the
+  evaluator could not answer would load clean and match nothing.
+  `ValidatorAgreementTest` asserts the two sets are equal, that they agree on
+  which modifiers are comparisons, and - behaviourally - that the validator
+  accepts exactly what the evaluator supports. Verified by adding `cidr` to the
+  validator alone: two tests fail.
+- **Stop the navigator check from rewriting itself.** The freshness test ran
+  `tools/export_navigator.py` in place, so it rewrote the file it was checking
+  and could only ever fail on the first run after the generator's embedded date
+  changed - which is exactly what happened here: the tree had one stale layer
+  and three passing reruns behind it. The layer now records no generation date
+  at all (`attack/matrix.md` never did; a checked-in artifact has to be
+  reproducible), the test generates into a temporary file and asserts the
+  tracked one was not touched, and `--out` no longer crashes when the path is
+  outside the repository. Verified by adding a fake technique to the layer
+  (fails) and by marking every rule `validated` (the score assertion fires).
 
 
 ## Versioning
