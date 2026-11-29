@@ -681,6 +681,17 @@ check, so this entry is written after the fact from the commit log; the
   Six mutations fail, including an unclaimed signature file (G-41).
   `tools/generate_fixtures.py` also stops copying presentation-only keys into
   member snapshots, so adding metadata to a rule no longer rewrites a fixture.
+- **Give a new rule one repair command.** Adding a single rule failed nineteen
+  tests, none of which named the command that fixes it, and the nine generators
+  that produce those artifacts had to be run in an order only `ci/gate.sh` knew:
+  `build_bundle` before `build_savedsearches`, `convert_check` before
+  `generate_matrix`. `tools/refresh.py` runs them all in that order; `--check`
+  reports what is stale and restores anything a check-less generator rewrote, so
+  the check never performs the repair it is reporting. The gate now runs it, a
+  test asserts every generator the gate invokes is in the refresh path, and
+  `CONTRIBUTING.md` points at it (G-42). It stops at the steps that need a
+  judgement - ceilings, documented totals, a lab-guide section, a captured
+  fixture - and prints that list rather than claiming to be done.
 
 
 ## Versioning

@@ -34,13 +34,20 @@ a defensive repository by design.
 1. Read `sigma/_schema.md`. Every rule needs `level`, `falsepositives`,
    `references`, `dedup_key`, pinned ATT&CK technique tags, and a separate
    `tactics` list.
-2. Run the checks locally:
+2. Regenerate everything the rule touches, then run the checks:
 
 ```bash
+python3 tools/refresh.py              # matrix, navigator, playbooks, joins,
+                                      # SACL script, conversion stamp
+python3 tools/refresh.py --check      # prove the tree is current; writes nothing
 python3 detection-as-code/validate_rules.py
 python3 -m unittest discover -s tests -p 'test_*.py'
-python3 tools/generate_matrix.py
 ```
+
+   `refresh.py` covers every artifact derived from the rules. It stops at the
+   ones that need a judgement - a volume ceiling, a documented rule total, a
+   lab-guide section, a captured fixture - and it prints that list when the
+   check passes, so "all done" is never a guess.
 
 3. Add or update a fixture under `fixtures/per_rule/` and a negative case under
    `fixtures/negative/`. Fixtures must be authored from captured events, not

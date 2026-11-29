@@ -119,6 +119,12 @@ python3 tools/export_navigator.py
 python3 deploy/build_bundle.py --backend splunk --out dist/splunk-queries.spl \
   --manifest dist/splunk-manifest.json
 python3 deploy/build_savedsearches.py
+# Everything above this line is regenerated from the rules; everything below
+# assumes it is current. `refresh.py --check` proves the two agree, so a
+# generator that stops being called here fails the gate instead of quietly
+# leaving an artifact behind (G-42). It writes nothing: any file it would have
+# rewritten is restored before it reports.
+python3 tools/refresh.py --check
 
 echo "[19/20] saved searches: installable, disabled, uniquely named"
 python3 -m unittest tests.test_savedsearches
