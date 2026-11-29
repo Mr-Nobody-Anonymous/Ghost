@@ -83,7 +83,7 @@ A technique is covered only when telemetry, rule, compilation, TP fixture, and F
 
 ## Deployability (generated from ci/convert_check.py)
 
-Conversion stamp: sha256:edb0d9c557d6acc3. A rule is only deployable where the backend is `supported`.
+Conversion stamp: sha256:73f2446b40af0c4f. A rule is only deployable where the backend is `supported`.
 
 | Rule | splunk | elastic | kusto |
 |---|---|---|---|

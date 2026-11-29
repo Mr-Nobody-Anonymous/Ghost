@@ -270,6 +270,21 @@ def spread_negative(doc, events):
     return out
 
 
+# Presentation-only keys that must not be copied into a member snapshot. Kept
+# to the minimum on purpose: the snapshot is what the evaluator loads, and every
+# other field has been part of a fixture's committed shape for several passes.
+# `network_signatures` is here because it points at a Suricata file and a list of
+# sids - it describes where else a rule is implemented, and copying it into a
+# fixture made that fixture change whenever the signature file was linked.
+NON_DETECTION_KEYS = ("network_signatures",)
+
+
+def member_snapshot(doc):
+    """A member rule as a fixture carries it, without presentation-only keys."""
+    return {k: json.loads(json.dumps(v, default=str))
+            for k, v in doc.items() if k not in NON_DETECTION_KEYS}
+
+
 def build(rid, doc, rules):
     det = doc.get("detection", {}) or {}
     if "campaign" in doc:
@@ -306,13 +321,13 @@ def build(rid, doc, rules):
         # Self-contained: a correlation fixture must carry its member rules or
         # the file cannot be evaluated in isolation.
         pos["members"] = {
-            m: json.loads(json.dumps(rules[m], default=str))
+            m: member_snapshot(rules[m])
             for m in doc["correlation"]["rules"] if m in rules
         }
     if "campaign" in doc:
         campaigned = list((doc.get("campaign") or {}).get("of", {}).values())
         pos["members"] = {
-            m: json.loads(json.dumps(rules[m], default=str))
+            m: member_snapshot(rules[m])
             for m in campaigned if m in rules
         }
         pos["campaign"] = dict(doc["campaign"])

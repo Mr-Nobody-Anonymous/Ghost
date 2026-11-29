@@ -46,6 +46,21 @@ falsepositives:
   - Internal applications that use similarly named custom headers
   - Misconfigured monitoring agents
 level: high
+# The Suricata signatures that implement this rule on the wire. Checked by
+# tests/test_suricata_parity.py in both directions: every token named here must
+# appear in that file, and every signature in it must name a rule here.
+network_signatures:
+  file: sigma/network/suricata_xid_xseq.rules
+  sids: [1000001, 1000002, 1000003]
+  tokens:
+    - X-Id
+    - X-Seq
+    - /poll
+    - id=
+    - seq=
+    - Mozilla/5.0
+    - application/octet-stream
+    - POST
 conversion:
   splunk: supported
   elastic: supported

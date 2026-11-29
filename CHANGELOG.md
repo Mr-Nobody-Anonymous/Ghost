@@ -670,6 +670,17 @@ check, so this entry is written after the fact from the commit log; the
   names the wrong defect; it now says what happened, refuses an empty fixture,
   and skips `_template.json`, whose placeholder rule id was being reported as a
   failed rule and was being counted as a 40th negative fixture.
+- **Tie the Suricata signatures to the rule they implement.** The three
+  signatures in `sigma/network/suricata_xid_xseq.rules` are a second
+  implementation of `beacon_custom_headers`, and nothing linked them: renaming a
+  matched header in the `.rules` file passed every check, because the lint only
+  parses syntax and the Sigma rule is what the fixtures exercise. Both files now
+  declare the relation and `tests/test_suricata_parity.py` enforces it in both
+  directions, matching only on `content:`/`pcre:` arguments - the first attempt
+  passed a renamed header because the old name survived in a `msg:` string.
+  Six mutations fail, including an unclaimed signature file (G-41).
+  `tools/generate_fixtures.py` also stops copying presentation-only keys into
+  member snapshots, so adding metadata to a rule no longer rewrites a fixture.
 
 
 ## Versioning
