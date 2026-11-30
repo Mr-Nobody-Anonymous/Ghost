@@ -2,9 +2,11 @@
 
 ## Requirements
 
-- Python **3.9 or newer** (the floor: `Path.is_relative_to` in
-  `tools/evtx_to_fixture.py`; enforced by `ci/check_env.py`, and CI runs both
-  3.9 and 3.11)
+- Python **3.10 or newer**. The floor is set by pySigma 1.5.1, not by this
+  repository's own code. `ci/check_env.py` enforces it, CI runs 3.10 and 3.11,
+  and `tests/test_scope.py` rejects both syntax *and* standard-library names
+  newer than the floor - a grammar check alone let `datetime.UTC` (3.11+) reach
+  three files and fail the gate on 3.10 alone.
 - `pip install -r requirements.txt` — the versions are pinned because the gate
   compares generated query text against results produced with exactly those
   versions. A backend upgrade is a deliberate commit, not a side effect.

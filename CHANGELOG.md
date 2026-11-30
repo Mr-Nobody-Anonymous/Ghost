@@ -710,6 +710,14 @@ check, so this entry is written after the fact from the commit log; the
   looking the token up against every field in the repository, and a
   false-positive section naming a field the rule cannot read is reported.
   Fifteen warnings became zero; both invented-field tests still fire (G-43).
+- **Run on 3.10, the version CI actually tests.** Three files called
+  `datetime.UTC`, which is 3.11+, so the gate passed on 3.11 and failed on 3.10
+  in a stage it runs every time. The declared floor was 3.9 and the guard for it
+  parsed every file with 3.9 *grammar* - which cannot see a standard-library
+  attribute that does not exist yet. The floor is now 3.10 (pySigma 1.5.1
+  requires it), `check_env.py` enforces that, and a test names the APIs that
+  postdate the floor and fails if code uses one. Verified by putting
+  `datetime.UTC` back (G-44).
 
 
 ## Versioning

@@ -73,7 +73,7 @@ def parse_log(path):
 def synthesise():
     """A minimal synthetic log, for --dry-run on a machine with no listener."""
     vid = "9f3c1a7e-2b64-4d18-8e75-0c2f8a41b6e3"
-    now = datetime.datetime.now(datetime.UTC).isoformat()
+    now = datetime.datetime.now(datetime.timezone.utc).isoformat()
     return (
         f"{now} GET /poll?id={vid}&seq=1 X-Id={vid} X-Seq=1 UA=Mozilla/5.0 bytes=0\n"
         f"{now} GET /poll?id={vid}&seq=2 X-Id={vid} X-Seq=2 UA=Mozilla/5.0 bytes=0\n"

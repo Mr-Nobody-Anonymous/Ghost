@@ -34,7 +34,12 @@ IMPORT_NAME = {
 }
 
 
-MIN_PYTHON = (3, 9)   # tools/evtx_to_fixture.py uses Path.is_relative_to (3.9+)
+# pySigma 1.5.1 requires 3.10, so the floor is 3.10 even though this
+# repository's own code would parse on 3.9. Declaring 3.9 meant CI tested 3.9
+# and 3.11 while a `datetime.UTC` call (3.11+) sat in three files; the grammar
+# test below cannot see a standard-library attribute that does not exist yet,
+# which is exactly how that shipped. 3.9 was dropped rather than supported.
+MIN_PYTHON = (3, 10)
 
 
 def check_python():

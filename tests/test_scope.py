@@ -104,20 +104,58 @@ class ScopeTests(unittest.TestCase):
                          "local_listener must never bind all interfaces")
 
     def test_python_floor_is_syntax_compatible(self):
-        """The declared floor is 3.9; nothing tested it.
+        """The declared floor is 3.10; syntax must parse on it.
 
-        CI now matrixes 3.9 and 3.11, but a syntax incompatibility is worth
-        catching locally too - a `match` statement or a 3.10-only annotation
-        would fail on the floor while passing on CI's default interpreter.
+        CI matrixes 3.10 and 3.11. A syntax incompatibility is worth catching
+        locally too, but this test is only half the story: `datetime.UTC` parses
+        as 3.10 and fails at runtime, which is what
+        `test_no_stdlib_attribute_newer_than_the_floor` exists for.
         """
         import ast
         offenders = []
         for f in python_files():
             try:
-                ast.parse(f.read_text(encoding="utf-8"), feature_version=(3, 9))
+                ast.parse(f.read_text(encoding="utf-8"), feature_version=(3, 10))
             except SyntaxError as exc:
-                offenders.append(f"{rel(f)}:{exc.lineno}: {exc.msg} (needs > 3.9)")
-        self.assertEqual(offenders, [], f"Python 3.9 syntax failures: {offenders}")
+                offenders.append(f"{rel(f)}:{exc.lineno}: {exc.msg} (needs > 3.10)")
+        self.assertEqual(offenders, [], f"Python 3.10 syntax failures: {offenders}")
+
+    def test_no_stdlib_attribute_newer_than_the_floor(self):
+        """The grammar test cannot see an attribute that does not exist yet.
+
+        `datetime.UTC` is 3.11+. It parses fine as 3.10 syntax, so the gate was
+        green on 3.11 and failed on 3.10 inside `emulation/verify_emulation.py`
+        - a stage the gate runs every time. Rather than trust that nobody adds
+        the next one, name the attributes that postdate the floor and fail if
+        they appear. Extend the map when the floor moves; a value below the
+        floor makes its entry a no-op.
+        """
+        floor = (3, 10)
+        # (module, attribute, first version with it)
+        post_floor = [
+            ("datetime", "UTC", (3, 11)),
+            ("itertools", "batched", (3, 12)),
+            ("enum", "StrEnum", (3, 11)),
+            ("tomllib", "loads", (3, 11)),
+            ("pathlib.Path", "walk", (3, 12)),
+        ]
+        live = [f"{m}.{a}" for m, a, since in post_floor if since > floor]
+        offenders = []
+        for f in python_files():
+            if f.name == "test_scope.py":
+                continue      # this file names the attributes on purpose
+            # Strip comments before searching: `ci/check_env.py` explains this
+            # very defect in a comment that names the attribute, and a check
+            # that reads its own documentation as a violation is a check nobody
+            # keeps.
+            code = "\n".join(line.split("#", 1)[0]
+                             for line in f.read_text(encoding="utf-8").splitlines())
+            for qualified in live:
+                if qualified in code:
+                    offenders.append(f"{rel(f)}: uses {qualified}")
+        self.assertEqual(offenders, [],
+                         f"code uses standard-library names newer than "
+                         f"python {'%d.%d' % floor}: {offenders}")
 
     def test_no_binary_artifacts_committed(self):
         """A sample is pinned by hash, never stored - SCOPE.md and samples/PINS.md.

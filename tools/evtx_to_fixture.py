@@ -180,7 +180,7 @@ def main():
                            if str(t).lower().startswith("attack.t")), ""),
         "status": status,
         "sample_ref": args.sample_ref or "PIN-0000",
-        "captured_utc": datetime.datetime.now(datetime.UTC)
+        "captured_utc": datetime.datetime.now(datetime.timezone.utc)
                                  .replace(microsecond=0).isoformat(),
         "capture_source": {
             "input_sha256": _sha(pathlib.Path(args.input)),
