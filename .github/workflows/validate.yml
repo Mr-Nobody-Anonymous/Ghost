@@ -11,12 +11,13 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # 3.9 is the declared floor (Path.is_relative_to); 3.11 is what the
-        # pinned dependency set was resolved against. Testing both means the
-        # floor is a claim with evidence rather than a sentence in a README.
-        python-version: ['3.9', '3.11']
+        # 3.10 is the minimum Python version supported by pySigma==1.5.1;
+        # 3.11 is what the pinned dependency set was resolved against.
+        python-version: ['3.10', '3.11']
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: actions/setup-python@v5
         with:
           python-version: ${{ matrix.python-version }}

@@ -2,7 +2,8 @@
 
 ## 2026-11-30
 
-- Pin CI gate runner to `ubuntu-24.04` so Python 3.9 remains available, and exclude merge commits from `tools/release.py` changelog checks.
+- Update CI gate matrix to Python 3.10/3.11 (matching pySigma>=3.10), fetch full git history for changelog verification, and ignore merge commits in `tools/release.py`.
+- Pin CI gate runner to ubuntu-24.04 so Python 3.9 remains available, and exclude merge commits from `tools/release.py` changelog checks.
 
 ## 2026-11-27
 
