@@ -96,6 +96,32 @@ def hunt_queries():
     return names
 
 
+def looks_like_a_field(token, known):
+    """Is this backticked token a field at all, or a value to search for?
+
+    Shape cannot answer it. `cs-header-Cookie` and `Image` are fields; `X-Seq`
+    and `explorer.exe` are values backticked in the same paragraphs. Two
+    earlier versions got it wrong in opposite directions: one called
+    `cs-header-Cookie` a value, so it checked nothing; the next called `X-Seq` a
+    field, which produced fifteen false warnings on a clean tree. The answer is
+    a lookup against every field the repository reads, with a shape rule kept
+    only for names no rule declares - the typo'd or invented ones worth
+    reporting.
+    """
+    if token.lower().endswith((".exe", ".dll", ".sys", ".tmp", ".ps1", ".bat")):
+        return False
+    if token in known or any(f.endswith(token) for f in known):
+        return True
+    if "-" in token or "_" in token or "." in token:
+        return True
+    return token == token.lower()
+
+
+def names_a_field(token, fields):
+    """A bare header name refers to `cs-header-X-Seq`; a full field is exact."""
+    return any(f == token or f.endswith(token) for f in fields)
+
+
 def check_one(rule_id, text, rules, hunts):
     """Errors are things that make a step unfollowable; warnings are quality."""
     errors, warnings = [], []
@@ -114,15 +140,34 @@ def check_one(rule_id, text, rules, hunts):
     doc, fields, path = (entry[0], entry[1], entry[2]) if len(entry) == 3 \
         else (entry[1], set(_rule_fields(entry[1])), entry[0])
 
+    # Every field any rule in the repository reads: a lookup is the only way to
+    # tell a field (`Image`) from a value (`explorer.exe`).
+    known = set(fields)
+    for other in rules.values():
+        known.update(other[1] if len(other) == 3
+                     else set(_rule_fields(other[1])))
+
     # 1. Every backticked identifier in a Triage/Containment step must be a
     #    field the rule reads, a hunt query that exists, or a known action.
-    body = text.split("## Triage", 1)[-1]
+    #    Scope: Triage and Containment. "What to preserve" names values to
+    #    collect (`- The `Details` value verbatim`); the false-positive section
+    #    has its own check below.
+    body = text.split("## Triage", 1)[-1].split("## What to preserve", 1)[0]
     for token in FIELD_REF.findall(body):
         if token in fields or token in hunts or token in CONTAINMENT_ACTIONS:
             continue
         if token.startswith("rule:"):
             errors.append(f"invented identifier {token!r} - no such field, "
                           f"query or action exists in the repo")
+        elif not fields:
+            # A correlation has no detection block: its triage list is the
+            # member rules' fields, which the generator draws from the
+            # correlation's own group-by, so there is nothing to compare to.
+            continue
+        elif not looks_like_a_field(token, known):
+            continue        # a value to look for (`X-Seq`, `explorer.exe`)
+        elif names_a_field(token, fields):
+            continue        # `X-Seq` names `cs-header-X-Seq`
         else:
             warnings.append(f"`{token}` is not a field this rule reads "
                             f"({', '.join(sorted(fields))})")
@@ -141,6 +186,24 @@ def check_one(rule_id, text, rules, hunts):
     if len(fp.strip()) < 80:
         errors.append("false-positive section is too short to describe a real "
                       "benign cause")
+
+    # 3b. ...and checkable from the alert. The T1071 paragraph was handed to a
+    #     netflow rule that reads only `destination_port` and
+    #     `DestinationHostname`, and told the analyst to compare HTTP headers the
+    #     alert does not carry. A discriminator nobody can look up is worse than
+    #     none: it reads as a step.
+    #    A correlation has no detection block of its own: its fields belong to
+    #    the member rules, so `fields` is empty and every token would read as
+    #    unknown. Its group-by fields are already listed by the generator.
+    if fields:
+        cited = [t for t in FIELD_REF.findall(fp)
+                 if looks_like_a_field(t, known) and not names_a_field(t, fields)]
+        unreadable = [t for t in cited if t not in fields]
+        if unreadable:
+            warnings.append(
+                f"false-positive section tells the analyst to check "
+                f"{unreadable}, which this rule does not read "
+                f"({', '.join(sorted(fields))})")
 
     # 4. The preservation list must name at least two artifacts, and must not
     #    tell the analyst to delete anything.

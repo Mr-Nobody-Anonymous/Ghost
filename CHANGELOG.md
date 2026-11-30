@@ -698,6 +698,18 @@ check, so this entry is written after the fact from the commit log; the
   `CONTRIBUTING.md` points at it (G-42). It stops at the steps that need a
   judgement - ceilings, documented totals, a lab-guide section, a captured
   fixture - and prints that list rather than claiming to be done.
+- **Make the triage advice readable from the alert.** The false-positive
+  paragraph was chosen by ATT&CK family, so the T1071 text - written for the
+  custom-header rule - was handed to a netflow rule that reads only
+  `destination_port` and `DestinationHostname`, and told the analyst to compare
+  HTTP headers the alert does not carry. The checker accepted it, because its
+  only test was a length; its field warnings were gated on a shape heuristic
+  that called `cs-header-Cookie` a value and `X-Seq` a field, producing fifteen
+  false warnings on a clean tree. The generator now falls back to a paragraph
+  built from the fields the rule reads, the checker resolves field-vs-value by
+  looking the token up against every field in the repository, and a
+  false-positive section naming a field the rule cannot read is reported.
+  Fifteen warnings became zero; both invented-field tests still fire (G-43).
 
 
 ## Versioning

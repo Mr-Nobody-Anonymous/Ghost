@@ -26,6 +26,7 @@ Usage:
 """
 import argparse
 import pathlib
+import re
 import sys
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
@@ -139,7 +140,10 @@ FALSE_POSITIVES = {
               "startup - the same telemetry but a stable parent."),
     "T1071": ("Legitimate applications use HTTP for telemetry and updates. "
               "The custom-header pair is what separates this: a normal client "
-              "does not send `X-Id` and `X-Seq` together with no cookie."),
+              "does not send both `X-Id` and `X-Seq`, and does not put "
+              "`id=` and `seq=` in a `/poll` query under a browser user "
+              "agent. Compare those against the destination: a vendor "
+              "domain belongs to a vendor client."),
     "T1041": ("Backup agents and cloud sync clients upload large volumes on a "
               "schedule. They resolve to a vendor domain and run from a "
               "service account, not from a user's interactive session."),
@@ -196,6 +200,9 @@ def load_rules():
         if not isinstance(doc, dict) or "id" not in doc:
             continue
         rules.append((path, doc))
+    ALL_REPO_FIELDS.clear()
+    for _path, doc in rules:
+        ALL_REPO_FIELDS.update(fields_of(doc))
     return rules
 
 
@@ -269,6 +276,70 @@ def family_of(techniques):
     return None
 
 
+FIELD_TOKEN = re.compile(r"`([A-Za-z_][A-Za-z0-9_.\-]*)`")
+
+
+# Every field name any rule in sigma/ reads, filled in by load_rules(). The
+# distinction this file needs is "is this token a field at all", which a
+# capitalisation or punctuation test cannot answer: `cs-header-Cookie` and
+# `Image` are fields, `explorer.exe` and `X-Seq` are values.
+ALL_REPO_FIELDS = set()
+
+
+def false_positive_text(family, fields):
+    """The family's false-positive paragraph, or one that fits this rule.
+
+    A technique family is not a detection. The T1071 paragraph described the
+    custom-header pair, and was therefore handed to `beacon_interval_shift`
+    (a netflow rule that reads only `destination_port` and `DestinationHostname`)
+    and to `ua_anomaly` (a proxy rule that reads user-agent fields). Neither
+    can check a cookie. When the family text names a field the rule does not
+    read, fall back to a paragraph built from the fields it does read, so the
+    discriminator is always something the analyst can look up in the alert.
+    """
+    text = FALSE_POSITIVES.get(family, DEFAULT_FP)
+    # Only tokens that are fields *somewhere in this repository* are candidates.
+    # `explorer.exe` and `X-Id` appear backticked in these paragraphs as things
+    # to look for, not things to read, and treating them as fields rejected the
+    # T1059 paragraph for a rule that reads exactly the fields it names.
+    # A bare header name (`X-Seq`) is not a field anywhere - it is the tail of
+    # `cs-header-X-Seq`. Count it as one so a paragraph about HTTP headers is
+    # still recognised as naming fields a netflow rule cannot read.
+    cited = [t for t in FIELD_TOKEN.findall(text)
+             if t in ALL_REPO_FIELDS
+             or any(f.endswith(t) for f in ALL_REPO_FIELDS)]
+    if cited and not all(names_a_field(t, fields) for t in cited):
+        readable = ", ".join(f"`{f}`" for f in sorted(fields)[:6])
+        # Say only what these fields can support. A netflow rule carries no
+        # process, so "unsigned binary in a temp directory" would be advice the
+        # analyst cannot follow from this alert.
+        if any(f.lower().startswith(("image", "process", "parent", "commandline"))
+               for f in fields):
+            discriminator = ("the image path and signer: a signed binary in a "
+                             "standard directory doing this on schedule is not "
+                             "the same finding as an unsigned one in a "
+                             "user-writable directory")
+        elif any("hostname" in f.lower() or "address" in f.lower()
+                 or "domain" in f.lower() or "uri" in f.lower() for f in fields):
+            discriminator = ("the destination: a known vendor or internal "
+                             "service is expected traffic, an unfamiliar host "
+                             "contacted on a regular schedule is not")
+        else:
+            discriminator = ("whether the event recurs on a schedule or appears "
+                             "once, and whether the host has any other reason "
+                             "to produce it")
+        return ("Legitimate software produces similar events. The family "
+                "description for this technique names a field this alert does "
+                "not carry, so disambiguate on what is here - "
+                f"{readable} - and specifically {discriminator}.")
+    return text
+
+
+def names_a_field(token, fields):
+    """A bare header name refers to `cs-header-X-Seq`; a full field is exact."""
+    return any(f == token or f.endswith(token) for f in fields)
+
+
 def render(path, doc):
     rule_id = doc["id"]
     fields = fields_of(doc)
@@ -318,7 +389,7 @@ def render(path, doc):
               "## What to preserve", "",
               PRESERVE.get(family, DEFAULT_PRESERVE), "",
               "## When this is a false positive", "",
-              FALSE_POSITIVES.get(family, DEFAULT_FP), ""]
+              false_positive_text(family, fields), ""]
     return "\n".join(lines) + "\n"
 
 

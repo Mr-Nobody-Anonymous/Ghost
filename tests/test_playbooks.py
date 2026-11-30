@@ -103,12 +103,76 @@ class CheckerTest(unittest.TestCase):
         self.assertTrue(any("missing section" in e for e in errors), errors)
 
     def test_an_invented_field_is_a_warning_not_a_pass(self):
+        """Written with a field-shaped name, because a capitalised token is a
+        value (`X-Seq`) and the checker no longer treats those as fields."""
         rules = {d["id"].lower(): (p, d) for p, d in G.load_rules()}
         doc_id, (path, doc) = next(iter(rules.items()))
         text = G.render(path, doc)
-        bad = text.replace("- `EventID`", "- `EventID`\n- `NoSuchField`")
+        bad = text.replace("- `EventID`", "- `EventID`\n- `no_such_field`")
         _errors, warnings = C.check_one(doc_id, bad, rules, set())
-        self.assertTrue(any("NoSuchField" in w for w in warnings))
+        self.assertTrue(any("no_such_field" in w for w in warnings))
+
+    def test_a_clean_tree_has_no_advisory_warnings(self):
+        """Warnings are only useful if zero means zero.
+
+        The checker produced fifteen on a clean tree: `X-Seq` and
+        `explorer.exe` read as fields, and every correlation playbook read as
+        naming fields its (empty) detection block does not have. Fifteen
+        advisories teach a reader to skip the column, which is the same failure
+        as a check that only prints `warn` and exits 0.
+        """
+        r = subprocess.run([sys.executable, str(ROOT / "response" /
+                                                "check_playbooks.py"), "--json"],
+                           capture_output=True, text=True)
+        findings = json.loads(r.stdout)
+        noisy = {f["playbook"]: f["warnings"] for f in findings if f["warnings"]}
+        self.assertEqual(noisy, {},
+                         f"the checker is warning on a clean tree: {noisy}")
+
+    def test_a_lowercase_unknown_field_still_warns(self):
+        """The noise filter must not become a silencer.
+
+        `looks_like_a_field` skips capitalised tokens and `.exe` names. A
+        plausible lower-case field that the rule does not read must still be
+        reported, or the fix would hide exactly what the warning exists for.
+        """
+        rules = {d["id"].lower(): (p, d) for p, d in G.load_rules()}
+        doc_id, (path, doc) = next(iter(rules.items()))
+        text = G.render(path, doc).replace(
+            "- `EventID`", "- `EventID`\n- `targetusername`", 1)
+        _errors, warnings = C.check_one(doc_id, text, rules, set())
+        self.assertTrue(any("targetusername" in w for w in warnings),
+                        f"a lower-case unknown field was silenced: {warnings}")
+
+    def test_false_positive_text_must_be_checkable_from_the_alert(self):
+        """A discriminator the analyst cannot look up is worse than none.
+
+        The T1071 family paragraph described the custom-header pair and was
+        handed to `beacon_interval_shift`, a netflow rule that reads only
+        `destination_port` and `DestinationHostname`. Its playbook told an
+        analyst to compare HTTP headers that the alert does not carry. The
+        paragraph now falls back to one built from the fields the rule reads.
+        """
+        rules = {d["id"].lower(): (p, d) for p, d in G.load_rules()}
+        rid = "1a2b3c4d-5e6f-4708-9a0b-1c2d3e4f5a14"   # beacon_interval_shift
+        self.assertIn(rid, rules)
+        doc = rules[rid][1]
+        text = G.render(pathlib.Path(doc["id"]), doc)
+        _errors, warnings = C.check_one(rid, text, rules, set())
+        self.assertEqual(warnings, [],
+                         f"the generated netflow playbook names fields it "
+                         f"cannot read: {warnings}")
+
+    def test_family_text_is_kept_when_it_fits(self):
+        """The fallback must not overwrite a paragraph that is already right."""
+        rules = {d["id"].lower(): (p, d) for p, d in G.load_rules()}
+        rid = "1a2b3c4d-5e6f-4708-9a0b-1c2d3e4f5a07"   # python_parent_child_shape
+        doc = rules[rid][1]
+        text = G.render(pathlib.Path(doc["id"]), doc)
+        fp = text.split("## When this is a false positive", 1)[1]
+        self.assertIn("`explorer.exe`", fp,
+                      "the T1059 paragraph was replaced by the generic "
+                      "fallback even though its fields are the rule's fields")
 
     def test_containment_must_name_a_known_action(self):
         rules = {d["id"].lower(): (p, d) for p, d in G.load_rules()}

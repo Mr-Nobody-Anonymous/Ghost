@@ -57,6 +57,14 @@ class RefreshTest(unittest.TestCase):
                             "condition": "selection"}
         rule.write_text(yaml.safe_dump(doc, sort_keys=False), encoding="utf-8")
         try:
+            # Snapshot every file a refresh can write, so the cleanup can put
+            # back exactly what it found.
+            watch = ["attack/conversion.json", "attack/matrix.md",
+                     "attack/navigator-layer.json"]
+            watch += [f"response/rules/{p.name}" for p in
+                      (ROOT / "response" / "rules").glob("*.md")]
+            before_run = {rel: (ROOT / rel).read_bytes()
+                          for rel in watch if (ROOT / rel).is_file()}
             before = (ROOT / "attack" / "matrix.md").read_text(encoding="utf-8")
             r = refresh("--check")
             self.assertEqual(r.returncode, 1,
@@ -75,8 +83,14 @@ class RefreshTest(unittest.TestCase):
                              f"a refresh left the tree stale:\n{after.stdout}")
         finally:
             rule.unlink(missing_ok=True)
-            subprocess.run(["git", "checkout", "--", "attack/", "response/"],
-                           cwd=ROOT, check=False)
+            # Restore only the files this test changed. `git checkout --
+            # response/` looked tidier and was wrong: it discards uncommitted
+            # work in progress, so during development this test silently
+            # reverted the playbooks that generate_playbooks.py had just
+            # written, and the gate failed with "playbook is stale" on a tree
+            # that was current before the test ran.
+            for rel, data in before_run.items():
+                (ROOT / rel).write_bytes(data)
             (ROOT / "response" / "rules" /
              "99999999-8888-4777-8666-555555555555.md").unlink(missing_ok=True)
             (ROOT / "fixtures" / "per_rule" /
