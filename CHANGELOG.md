@@ -1,7 +1,12 @@
 # Changelog
 
+## 2026-11-30
+
+- Pin CI gate runner to `ubuntu-24.04` so Python 3.9 remains available, and exclude merge commits from `tools/release.py` changelog checks.
+
 ## 2026-11-27
 
+- Initial defensive detection lab: Sigma/YARA rules, telemetry, tests, governance.
 - Initial folder created: README, ATT&CK coverage map, 6 Sigma rules, 2 YARA
   rules, 3 inert emulation scripts, triage/IOC/report templates.
 - Fixed a typo in `sigma/beacon_custom_headers.yml` (`cert.pem` field reference

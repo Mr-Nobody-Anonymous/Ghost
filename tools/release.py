@@ -108,7 +108,7 @@ def last_tag():
 
 def commits_since(tag):
     rng = f"{tag}..HEAD" if tag else "HEAD"
-    r = git("log", "--format=%H%x00%s%x00%b%x01", rng)
+    r = git("log", "--no-merges", "--format=%H%x00%s%x00%b%x01", rng)
     out = []
     for chunk in r.stdout.split("\x01"):
         chunk = chunk.strip("\n")
