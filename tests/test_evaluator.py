@@ -10,7 +10,7 @@ import tempfile
 import unittest
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent / "detection-as-code"))
-import evaluate  # noqa: E402
+import evaluate
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 RULES = evaluate.load_collection(ROOT)
@@ -64,16 +64,49 @@ class EvaluatorTests(unittest.TestCase):
             with self.subTest(condition=cond):
                 self.assertEqual(evaluate.eval_condition(cond, results), expected)
 
-    def test_sequence_outside_window_does_not_match(self):
-        doc = next(d for d in RULES.values()
-                   if (d.get("correlation") or {}).get("type") == "sequence")
+    def test_temporal_sequence_outside_window_does_not_match(self):
+        # Either temporal type: both are orderings over a window, and the
+        # collection now declares its creation sequences `temporal_ordered`
+        # because the order is the detection.
+        corr = [d for d in RULES.values()
+                if (d.get("correlation") or {}).get("type")
+                in ("temporal", "temporal_ordered")]
+        self.assertTrue(corr, "no temporal correlation rule to test")
+        doc = corr[0]
         events = evaluate.sequence_events(doc, RULES)
         self.assertTrue(evaluate.eval_rule(doc, events, RULES)[0])
         moved = copy.deepcopy(events)
         for ev in moved[1:]:
-            ev["_ts"] += 3600
+            ev["_ts"] = 3600
         ok, reason = evaluate.eval_rule(doc, moved, RULES)
         self.assertFalse(ok, f"out-of-window sequence matched: {reason}")
+
+    def test_temporal_sequence_requires_every_member(self):
+        doc = next(d for d in RULES.values()
+                   if (d.get("correlation") or {}).get("type")
+                   in ("temporal", "temporal_ordered"))
+        events = evaluate.sequence_events(doc, RULES)
+        missing = events[:-1] or events
+        self.assertFalse(evaluate.eval_rule(doc, missing, RULES)[0],
+                         "a partial sequence must not satisfy a temporal rule")
+
+    def test_event_count_respects_group_by(self):
+        doc = next(d for d in RULES.values()
+                   if (d.get("correlation") or {}).get("type") == "event_count")
+        events = evaluate.sequence_events(doc, RULES)
+        group = (doc["correlation"].get("group-by") or [None])[0]
+        if group:
+            spread = [dict(ev, **{group: f"host-{i}"}) for i, ev in enumerate(events)]
+            ok, reason = evaluate.eval_rule(doc, spread, RULES)
+            self.assertFalse(ok, f"count split across {group} still matched: {reason}")
+
+    def test_correlation_join_key_present(self):
+        for doc in RULES.values():
+            if "correlation" not in doc:
+                continue
+            with self.subTest(rule=doc["id"]):
+                for key, missing in evaluate._join_values(doc, RULES).items():
+                    self.assertEqual(missing, [], f"group-by {key} absent from members {missing}")
 
     def test_wrong_field_value_fails_assertion(self):
         fx = json.loads(FIXTURES[0].read_text(encoding="utf-8"))
@@ -94,6 +127,53 @@ class EvaluatorTests(unittest.TestCase):
             fx = json.loads(FIXTURES[0].read_text(encoding="utf-8"))
             ok, reason, _ = evaluate.run_fixture(mutant, fx, RULES)
             self.assertFalse(ok, f"mutant rule still passed: {reason}")
+
+
+class CliReportingTest(unittest.TestCase):
+    """What the evaluator says when it is wrong, and when it is right.
+
+    The CLI's text is the only feedback a rule author gets. It reported a
+    negative-only fixture - one that carries no positive events and passes by
+    staying quiet - as `TP failed: no match`, which names the wrong defect and
+    sends the reader to the detection instead of the fixture. These tests pin
+    the wording to the verdict.
+    """
+
+    def run_cli(self, *args):
+        return subprocess.run(
+            [sys.executable, str(ROOT / "detection-as-code" / "evaluate.py"), *args],
+            capture_output=True, text=True)
+
+    def test_negative_corpus_passes_and_says_so(self):
+        r = self.run_cli("--fixtures", str(ROOT / "fixtures" / "negative"))
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn("negative fixture: correctly stayed quiet", r.stdout)
+        self.assertNotIn("TP failed", r.stdout,
+                         "a negative fixture reported as a failed true positive")
+
+    def test_a_negative_fixture_that_matches_is_a_failure(self):
+        """The other half: staying quiet must be checked, not assumed."""
+        fx = json.loads((ROOT / "fixtures" / "per_rule" / FIXTURES[0].name)
+                        .read_text(encoding="utf-8"))
+        neg = copy.deepcopy(fx)
+        neg["must_not_match"] = {"events": fx["events"]}   # positive events as negatives
+        neg["events"] = []
+        doc = RULES[fx["rule_id"]]
+        ok, reason, _ = evaluate.run_fixture(doc, neg, RULES)
+        self.assertFalse(ok)
+        self.assertIn("FP failed", reason)
+
+    def test_fixture_with_no_events_at_all_is_an_error_not_a_pass(self):
+        doc = next(iter(RULES.values()))
+        ok, reason, _ = evaluate.run_fixture(doc, {"events": []}, RULES)
+        self.assertFalse(ok, "an empty fixture passed as if it proved something")
+        self.assertIn("no events", reason)
+
+    def test_templates_are_not_evaluated(self):
+        """`_template.json` carries a placeholder rule id; it is not a fixture."""
+        r = self.run_cli("--fixtures", str(ROOT / "fixtures" / "negative"))
+        self.assertNotIn("_template", r.stdout)
+        self.assertNotIn("rule 00000000", r.stdout)
 
 
 class GateComponentTests(unittest.TestCase):

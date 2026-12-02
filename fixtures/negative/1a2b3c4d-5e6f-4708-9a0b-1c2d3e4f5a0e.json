@@ -4,17 +4,141 @@
   "status": "designed",
   "sample_ref": "benign",
   "benign_lookalikes": [
-    "CDN clients",
-    "telemetry agents",
-    "DNS security probes"
+    "CDN clients, telemetry agents, DNS security probes",
+    "Browsers resolving the same CDN hostname across many processes at load",
+    "Package managers (pip, npm, Chocolatey) resolving a mirror fleet at start",
+    "DNS-over-HTTPS resolvers or VPN clients re-querying after a tunnel change",
+    {
+      "Any host behind a flaky link": "retries inflate the count without a beacon"
+    }
   ],
   "tuning_decision": "pending",
   "must_not_match": {
     "events": [
       {
         "_ts": 0,
-        "EventID": 999999,
-        "QueryName": "zzz"
+        "Image": "C:\\Windows\\explorer.exe",
+        "EventID": 1
+      },
+      {
+        "EventID": 22,
+        "ProcessGuid": "{8b1c9a10-5f2e-6a31-0b7d-1c2d3e4f5a60}",
+        "QueryName": "aaaaaaaaaaaaa.com",
+        "_ts": 0
+      },
+      {
+        "EventID": 22,
+        "ProcessGuid": "{8b1c9a10-5f2e-6a31-0b7d-1c2d3e4f5a60}",
+        "QueryName": "aaaaaaaaaaaaa.com",
+        "_ts": 301
+      },
+      {
+        "EventID": 22,
+        "ProcessGuid": "{8b1c9a10-5f2e-6a31-0b7d-1c2d3e4f5a60}",
+        "QueryName": "aaaaaaaaaaaaa.com",
+        "_ts": 602
+      },
+      {
+        "EventID": 22,
+        "ProcessGuid": "{8b1c9a10-5f2e-6a31-0b7d-1c2d3e4f5a60}",
+        "QueryName": "aaaaaaaaaaaaa.com",
+        "_ts": 903
+      },
+      {
+        "EventID": 22,
+        "ProcessGuid": "{8b1c9a10-5f2e-6a31-0b7d-1c2d3e4f5a60}",
+        "QueryName": "aaaaaaaaaaaaa.com",
+        "_ts": 1204
+      },
+      {
+        "EventID": 22,
+        "ProcessGuid": "{8b1c9a10-5f2e-6a31-0b7d-1c2d3e4f5a60}",
+        "QueryName": "aaaaaaaaaaaaa.com",
+        "_ts": 1505
+      },
+      {
+        "EventID": 22,
+        "ProcessGuid": "{8b1c9a10-5f2e-6a31-0b7d-1c2d3e4f5a60}",
+        "QueryName": "aaaaaaaaaaaaa.com",
+        "_ts": 1806
+      },
+      {
+        "EventID": 22,
+        "ProcessGuid": "{8b1c9a10-5f2e-6a31-0b7d-1c2d3e4f5a60}",
+        "QueryName": "aaaaaaaaaaaaa.com",
+        "_ts": 2107
+      },
+      {
+        "EventID": 22,
+        "ProcessGuid": "{8b1c9a10-5f2e-6a31-0b7d-1c2d3e4f5a60}",
+        "QueryName": "aaaaaaaaaaaaa.com",
+        "_ts": 2408
+      },
+      {
+        "EventID": 22,
+        "ProcessGuid": "{8b1c9a10-5f2e-6a31-0b7d-1c2d3e4f5a60}",
+        "QueryName": "aaaaaaaaaaaaa.com",
+        "_ts": 2709
+      },
+      {
+        "EventID": 22,
+        "ProcessGuid": "{8b1c9a10-5f2e-6a31-0b7d-1c2d3e4f5a60}",
+        "QueryName": "aaaaaaaaaaaaa.com",
+        "_ts": 3010
+      },
+      {
+        "EventID": 22,
+        "ProcessGuid": "{8b1c9a10-5f2e-6a31-0b7d-1c2d3e4f5a60}",
+        "QueryName": "aaaaaaaaaaaaa.com",
+        "_ts": 3311
+      },
+      {
+        "EventID": 22,
+        "ProcessGuid": "{8b1c9a10-5f2e-6a31-0b7d-1c2d3e4f5a60}",
+        "QueryName": "aaaaaaaaaaaaa.com",
+        "_ts": 3612
+      },
+      {
+        "EventID": 22,
+        "ProcessGuid": "{8b1c9a10-5f2e-6a31-0b7d-1c2d3e4f5a60}",
+        "QueryName": "aaaaaaaaaaaaa.com",
+        "_ts": 3913
+      },
+      {
+        "EventID": 22,
+        "ProcessGuid": "{8b1c9a10-5f2e-6a31-0b7d-1c2d3e4f5a60}",
+        "QueryName": "aaaaaaaaaaaaa.com",
+        "_ts": 4214
+      },
+      {
+        "EventID": 22,
+        "ProcessGuid": "{8b1c9a10-5f2e-6a31-0b7d-1c2d3e4f5a60}",
+        "QueryName": "aaaaaaaaaaaaa.com",
+        "_ts": 4515
+      },
+      {
+        "EventID": 22,
+        "ProcessGuid": "{8b1c9a10-5f2e-6a31-0b7d-1c2d3e4f5a60}",
+        "QueryName": "aaaaaaaaaaaaa.com",
+        "_ts": 4816
+      },
+      {
+        "EventID": 22,
+        "ProcessGuid": "{8b1c9a10-5f2e-6a31-0b7d-1c2d3e4f5a60}",
+        "QueryName": "aaaaaaaaaaaaa.com",
+        "_ts": 5117
+      },
+      {
+        "EventID": 22,
+        "ProcessGuid": "{8b1c9a10-5f2e-6a31-0b7d-1c2d3e4f5a60}",
+        "QueryName": "aaaaaaaaaaaaa.com",
+        "_ts": 5418
+      },
+      {
+        "EventID": 22,
+        "ProcessGuid": "{8b1c9a10-5f2e-6a31-0b7d-1c2d3e4f5a60}",
+        "QueryName": "aaaaaaaaaaaaa.com",
+        "_ts": 5719
       }
     ]
   }

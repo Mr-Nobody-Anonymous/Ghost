@@ -13,8 +13,128 @@
     "events": [
       {
         "_ts": 0,
-        "query": "zzz",
-        "rcode": "benign-no-match"
+        "Image": "C:\\Windows\\explorer.exe",
+        "EventID": 1
+      },
+      {
+        "rcode": "NXDOMAIN",
+        "Source": "192.0.2.10",
+        "query": "aaaaaaaaaaaaaa.com",
+        "_ts": 0
+      },
+      {
+        "rcode": "NXDOMAIN",
+        "Source": "192.0.2.10",
+        "query": "aaaaaaaaaaaaaa.com",
+        "_ts": 301
+      },
+      {
+        "rcode": "NXDOMAIN",
+        "Source": "192.0.2.10",
+        "query": "aaaaaaaaaaaaaa.com",
+        "_ts": 602
+      },
+      {
+        "rcode": "NXDOMAIN",
+        "Source": "192.0.2.10",
+        "query": "aaaaaaaaaaaaaa.com",
+        "_ts": 903
+      },
+      {
+        "rcode": "NXDOMAIN",
+        "Source": "192.0.2.10",
+        "query": "aaaaaaaaaaaaaa.com",
+        "_ts": 1204
+      },
+      {
+        "rcode": "NXDOMAIN",
+        "Source": "192.0.2.10",
+        "query": "aaaaaaaaaaaaaa.com",
+        "_ts": 1505
+      },
+      {
+        "rcode": "NXDOMAIN",
+        "Source": "192.0.2.10",
+        "query": "aaaaaaaaaaaaaa.com",
+        "_ts": 1806
+      },
+      {
+        "rcode": "NXDOMAIN",
+        "Source": "192.0.2.10",
+        "query": "aaaaaaaaaaaaaa.com",
+        "_ts": 2107
+      },
+      {
+        "rcode": "NXDOMAIN",
+        "Source": "192.0.2.10",
+        "query": "aaaaaaaaaaaaaa.com",
+        "_ts": 2408
+      },
+      {
+        "rcode": "NXDOMAIN",
+        "Source": "192.0.2.10",
+        "query": "aaaaaaaaaaaaaa.com",
+        "_ts": 2709
+      },
+      {
+        "rcode": "NXDOMAIN",
+        "Source": "192.0.2.10",
+        "query": "aaaaaaaaaaaaaa.com",
+        "_ts": 3010
+      },
+      {
+        "rcode": "NXDOMAIN",
+        "Source": "192.0.2.10",
+        "query": "aaaaaaaaaaaaaa.com",
+        "_ts": 3311
+      },
+      {
+        "rcode": "NXDOMAIN",
+        "Source": "192.0.2.10",
+        "query": "aaaaaaaaaaaaaa.com",
+        "_ts": 3612
+      },
+      {
+        "rcode": "NXDOMAIN",
+        "Source": "192.0.2.10",
+        "query": "aaaaaaaaaaaaaa.com",
+        "_ts": 3913
+      },
+      {
+        "rcode": "NXDOMAIN",
+        "Source": "192.0.2.10",
+        "query": "aaaaaaaaaaaaaa.com",
+        "_ts": 4214
+      },
+      {
+        "rcode": "NXDOMAIN",
+        "Source": "192.0.2.10",
+        "query": "aaaaaaaaaaaaaa.com",
+        "_ts": 4515
+      },
+      {
+        "rcode": "NXDOMAIN",
+        "Source": "192.0.2.10",
+        "query": "aaaaaaaaaaaaaa.com",
+        "_ts": 4816
+      },
+      {
+        "rcode": "NXDOMAIN",
+        "Source": "192.0.2.10",
+        "query": "aaaaaaaaaaaaaa.com",
+        "_ts": 5117
+      },
+      {
+        "rcode": "NXDOMAIN",
+        "Source": "192.0.2.10",
+        "query": "aaaaaaaaaaaaaa.com",
+        "_ts": 5418
+      },
+      {
+        "rcode": "NXDOMAIN",
+        "Source": "192.0.2.10",
+        "query": "aaaaaaaaaaaaaa.com",
+        "_ts": 5719
       }
     ]
   }
